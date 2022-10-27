@@ -10,6 +10,7 @@ set(USE_PYLON FALSE CACHE BOOL "Compile with pylon driver (Basler cameras)")
 set(USE_FLYCAP FALSE CACHE BOOL "Compile with flycap driver (FLIR cameras, predecessor of Spinnaker)")
 set(USE_V4L TRUE CACHE BOOL "Compile with Video4Linux support (generic webcams)")
 set(USE_SPLITTER FALSE CACHE BOOL "Compile with Camera splitter support (virtual cameras with part of a full image)")
+set(USE_HIKMVCAM FALSE CACHE BOOL "Compile with hikrobot mvs driver (hikrobot mv camera support)")
 
 if(USE_DC1394 AND USE_mvIMPACT)
 	message(FATAL_ERROR "DC1394 and mvImpact are not compatible: mvImpact crashes when creating device manager")
@@ -128,6 +129,17 @@ if( USE_SPLITTER )
 	message(STATUS "Camera splitter enabled")
 else()
 	message(STATUS "Camera splitter disabled")
+endif()
+
+if( USE_HIKMVCAM )
+	find_package( HikMvCam REQUIRED )
+	add_definitions( -DHIKMVCAM )
+	include_directories( ${HIKMVCAM_INCLUDE_DIRS} )
+	set (SHARED_SRCS ${SHARED_SRCS} ${shared_dir}/capture/capture_hikmvcam.cpp)
+	set (SHARED_HEADERS ${SHARED_HEADERS} ${shared_dir}/capture/capture_hikmvcam.h)
+	message(STATUS "HikMvCam enabled")
+else()
+	message(STATUS "HikMvCam disabled")
 endif()
 
 include_directories(${PROJECT_SOURCE_DIR}/src/app)
@@ -263,6 +275,7 @@ set (libs
   ${OpenCV_LIBS}
   ${FLYCAP_LIBS}
   ${SPINNAKER_LIBS}
+  ${HIKMVCAM_LIBRARIES}
   ${V4L_LIBS}
   Eigen3::Eigen
 )
