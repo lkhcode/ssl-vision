@@ -10,3 +10,6 @@ cmake-build*
 .ccls-cache
 *~
 /compile_commands.json
+
+.vscode
+CMakeLists.txt.user
