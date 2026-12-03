@@ -64,6 +64,7 @@ endif()
 find_package(Qt5Core REQUIRED)
 find_package(Qt5Widgets REQUIRED)
 find_package(Qt5OpenGL REQUIRED)
+find_package(Qt5LinguistTools REQUIRED)
 # Note: Bluefox SDK is not compatible with some components of OpenCV. Take care when enabling more.
 find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs videoio
 	OPTIONAL_COMPONENTS calib3d calib geometry)
@@ -206,6 +207,7 @@ endif()
 
 include_directories(${PROJECT_SOURCE_DIR}/src/app)
 include_directories(${PROJECT_SOURCE_DIR}/src/app/gui)
+include_directories(${PROJECT_SOURCE_DIR}/src/app/i18n)
 include_directories(${PROJECT_SOURCE_DIR}/src/app/plugins)
 include_directories(${PROJECT_SOURCE_DIR}/src/app/stacks)
 
@@ -213,6 +215,7 @@ set (SRCS ${SRCS}
 	src/app/capture_thread.cpp
 	src/app/framedata.cpp
 	src/app/main.cpp
+	src/app/i18n/language_manager.cpp
 
     src/app/gui/maskwidget.cpp
 	src/app/gui/automatedcolorcalibwidget.cpp
@@ -252,6 +255,10 @@ set (SRCS ${SRCS}
 	src/app/stacks/visionstack.cpp
 
 	${OPTIONAL_SRCS}
+)
+
+qt5_wrap_cpp (I18N_MOC_SRCS
+	src/app/i18n/language_manager.h
 )
 
 qt5_wrap_cpp (MOC_SRCS
@@ -298,6 +305,37 @@ qt5_add_resources(RC_SRCS
 	${SHARED_RC}
 )
 
+## compile and embed Qt translations
+set(VISION_TS_FILES
+	${CMAKE_CURRENT_SOURCE_DIR}/src/app/i18n/vision_zh_CN.ts
+)
+qt5_add_translation(VISION_QM_FILES ${VISION_TS_FILES})
+
+set(TRANSLATIONS_QRC "${CMAKE_CURRENT_BINARY_DIR}/translations.qrc")
+file(WRITE "${TRANSLATIONS_QRC}"
+	"<RCC>\n  <qresource prefix=\"/i18n\">\n    <file alias=\"vision_zh_CN.qm\">vision_zh_CN.qm</file>\n  </qresource>\n</RCC>\n"
+)
+set(TRANSLATION_RC_CPP "${CMAKE_CURRENT_BINARY_DIR}/qrc_translations.cpp")
+add_custom_command(
+	OUTPUT "${TRANSLATION_RC_CPP}"
+	COMMAND Qt5::rcc --name translations -o "${TRANSLATION_RC_CPP}" "${TRANSLATIONS_QRC}"
+	DEPENDS "${TRANSLATIONS_QRC}" ${VISION_QM_FILES}
+	COMMENT "Embedding compiled Qt translation resources"
+	VERBATIM
+)
+
+if(TARGET Qt5::lupdate)
+	add_custom_target(update_translations
+		COMMAND Qt5::lupdate
+			"${CMAKE_CURRENT_SOURCE_DIR}/src/app"
+			"${CMAKE_CURRENT_SOURCE_DIR}/src/shared/vartypes"
+			-ts ${VISION_TS_FILES}
+		WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+		COMMENT "Updating Qt translation source files (.ts)"
+		VERBATIM
+	)
+endif()
+
 ## generate moc files for graphicalClient
 qt5_wrap_cpp(GCLIENT_MOC_SRCS
     src/graphicalClient/soccerview.h
@@ -341,7 +379,7 @@ endif()
 set (libs ${libs} sslvision)
 
 ## build the main app
-add_executable(vision ${UI_SRCS} ${MOC_SRCS} ${RC_SRCS} ${SRCS})
+add_executable(vision ${UI_SRCS} ${MOC_SRCS} ${I18N_MOC_SRCS} ${RC_SRCS} ${TRANSLATION_RC_CPP} ${SRCS})
 target_link_libraries(vision ${libs} Qt5::Widgets Qt5::OpenGL)
 
 ## build non graphical client
@@ -355,6 +393,16 @@ add_executable(graphicalClient ${GCLIENT_MOC_SRCS}
   src/graphicalClient/gltext.cpp
 )
 target_link_libraries(graphicalClient ${libs} Qt5::Widgets Qt5::OpenGL)
+
+enable_testing()
+add_executable(test_i18n
+  tests/test_i18n.cpp
+  src/app/i18n/language_manager.cpp
+  ${I18N_MOC_SRCS}
+  ${TRANSLATION_RC_CPP}
+)
+target_link_libraries(test_i18n sslvision Qt5::Widgets)
+add_test(NAME test_i18n COMMAND test_i18n)
 
 if(MINGW)
 	get_target_property(qmake_executable Qt5::qmake IMPORTED_LOCATION)
