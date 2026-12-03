@@ -307,6 +307,97 @@ void testVarTreeTranslationAndXmlInvariance() {
         searchEdit->placeholderText() == QStringLiteral("Search settings..."));
 }
 
+bool containsChineseChar(const QString &s) {
+  for (const QChar ch : s) {
+    const ushort u = ch.unicode();
+    if (u >= 0x4E00 && u <= 0x9FFF) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void testTranslationCatalogCoverage() {
+  auto &mgr = LanguageManager::instance();
+  CHECK(mgr.setLanguage(Language::ChineseSimplified, false));
+  QCoreApplication::processEvents();
+
+  struct Sample {
+    const char *context;
+    const char *source;
+  };
+
+  // Representative key strings across all contexts in vision_zh_CN.ts
+  // (Note: LUTWidget translates channel labels via the LUTColor context.)
+  const Sample samples[] = {
+      {"MainWindow", "Language"},
+      {"MainWindow", "SSL-Vision System, released as GPLv3"},
+      {"VideoWidget", "Video Display"},
+      {"VideoWidget", "Toggle Fullscreen (Ctrl-f)"},
+      {"VideoWidget", "Capture: %1 fps | Display: %2 fps | %3 its/s"},
+      {"GLWidget", "Save Image... (Ctrl-s)"},
+      {"GLWidget", "Zoom to Fit (Space)"},
+      {"GLLUTWidget", "Display Background"},
+      {"GLLUTWidget", "Exclusive Channel Mode"},
+      {"AutomatedColorCalibWidget", "Calibration Steps"},
+      {"AutomatedColorCalibWidget", "Initialize LUT"},
+      {"PluginAutoColorCalibration", "Samples Captured: %1"},
+      {"MaskWidget", "Clear mask"},
+      {"MaskWidget", "Vision Mask"},
+      {"CameraCalibrationWidget", "Do full calibration"},
+      {"CameraCalibrationWidget", "Root Mean Squared Error (RMSE): "},
+      {"CameraIntrinsicCalibrationWidget", "Pattern Configuration"},
+      {"CameraIntrinsicCalibrationWidget", "Load saved images"},
+      {"PluginDVRWidget", "DVR Recorder Mode"},
+      {"PluginDVRWidget", "Record and Playback"},
+      {"PluginDVR", "Warning! FPS limiter not enabled!"},
+      {"PluginDVR", "Running Playback at Frame %1/%2 (%3%)."},
+      {"TimeWidget", "TimeControl"},
+      {"PluginName", "Camera Calibration"},
+      {"PluginName", "YUV Calibration"},
+      {"PluginName", "DetectBalls"},
+      {"PluginName", "DetectRobots"},
+      {"PluginName", "Visualization"},
+      {"LUTColor", "Field Green"},
+      {"LUTColor", "Orange"},
+      {"LUTColor", "Yellow"},
+      {"LUTColor", "Blue"},
+      {"LUTColor", "<Clear>"},
+      {"VarTypes", "Vision System"},
+      {"VarTypes", "RoboCup SSL Multi-Cam"},
+      {"VarTypes", "Field Configuration"},
+      {"VarTypes", "Capture Settings"},
+      {"VarTypes", "Camera Parameters"},
+      {"VarTypes", "Intrinsic Parameters"},
+      {"VarTypes", "Extrinsic Parameters"},
+      {"VarTypes", "HikMvCam"},
+      {"VarTypes", "Daheng"},
+      {"VarTypes", "Blue Team"},
+      {"VarTypes", "Yellow Team"},
+      {"VarTypes", "Save Settings"},
+      {"VarTypes", "Save Settings!"},
+  };
+
+  for (const Sample &s : samples) {
+    const QString translated = QCoreApplication::translate(s.context, s.source);
+    const QString sourceStr = QString::fromUtf8(s.source);
+    if (translated.isEmpty() || translated == sourceStr || !containsChineseChar(translated)) {
+      std::fprintf(stderr, "FAIL [catalog coverage]: [%s] '%s' -> '%s'\n",
+                   s.context, s.source, translated.toUtf8().constData());
+      ++g_failures;
+    }
+  }
+
+  // Dynamic thread names must remain untranslated in VarTypes
+  CHECK(QCoreApplication::translate("VarTypes", "Thread 0") == QStringLiteral("Thread 0"));
+  CHECK(QCoreApplication::translate("VarTypes", "Distributor Thread") ==
+        QStringLiteral("Distributor Thread"));
+
+  // Restore English
+  CHECK(mgr.setLanguage(Language::English, false));
+  QCoreApplication::processEvents();
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
@@ -317,6 +408,7 @@ int main(int argc, char **argv) {
   testResolveStartupLanguage();
   testRuntimeSwitchingAndPersistence();
   testVarTreeTranslationAndXmlInvariance();
+  testTranslationCatalogCoverage();
 
   if (g_failures == 0) {
     std::printf("ALL test_i18n CHECKS PASSED\n");
