@@ -24,6 +24,8 @@
 #include <QWidget>
 #include <QSlider>
 #include <QLabel>
+#include <QGroupBox>
+#include <QEvent>
 #include <camera_calibration.h>
 
 /*!
@@ -45,15 +47,31 @@ public:
     void resetDetectEdges() {detectEdges = false;}
 
     void set_slider_from_vars();
+    void retranslateUi();
 
   protected:
+    void changeEvent(QEvent *event) override;
+
+    QGroupBox* calibrationStepsBox;
+    QLabel* globalCameraIdLabel;
+    QPushButton* updateControlPointsButton;
+    QPushButton* initialCalibrationButton;
     QPushButton* fullCalibrationButton;
+    QPushButton* additionalPointsButton;
+    QPushButton* resetButton;
+    QLabel* errorDescriptionLabel;
     QLabel* errorValueLabel;
 
+    QGroupBox* calibrationParametersBox;
+    QLabel* widthLabel;
     QSlider* lineSearchCorridorWidthSlider;
     QLabel* lineSearchCorridorWidthLabelRight;
+
+    QGroupBox* cameraParametersBox;
+    QLabel* heightLabel;
     QSlider* cameraHeightSlider;
     QLabel* cameraHeightLabelRight;
+    QLabel* distortionLabel;
     QSlider* distortionSlider;
     QLabel* distortionLabelRight;
     QLineEdit* globalCameraId;

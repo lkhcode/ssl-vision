@@ -33,17 +33,13 @@ PluginDVRWidget::PluginDVRWidget(PluginDVR * dvr, QWidget * parent) : QWidget(pa
   jog = new JogDial();
   connect(jog,SIGNAL(valueChanged(float)),dvr,SLOT(jogValueChanged(float)));
   btn_pause_refresh=new QToolButton();
-  btn_pause_refresh->setToolTip("Refresh Paused Image");
   btn_pause_refresh->setIcon(QIcon(":/icons/view-refresh.png"));
   btn_pause_refresh->setIconSize(QSize(mode_icon_size,mode_icon_size));
   btn_pause_refresh->setEnabled(false);
   connect(btn_pause_refresh,SIGNAL(clicked()),dvr,SLOT(slotPauseRefresh()));
   btn_mode_record=new QToolButton();
-  btn_mode_record->setToolTip("DVR Recorder Mode");
   btn_mode_pause=new QToolButton();
-  btn_mode_pause->setToolTip("Pause Mode");
   btn_mode_off=new QToolButton();
-  btn_mode_off->setToolTip("Live Mode (DVR Off)");
 
   btn_mode_record->setIcon(QIcon(":/icons/tool-animator.png"));
   btn_mode_pause->setIcon(QIcon(":/icons/media-playback-pause.png"));
@@ -73,19 +69,14 @@ PluginDVRWidget::PluginDVRWidget(PluginDVR * dvr, QWidget * parent) : QWidget(pa
   layout_mode->addWidget(btn_mode_off);
 
   layout_mode->addStretch();
-  box_mode = new QGroupBox("Mode Selection");
+  box_mode = new QGroupBox();
   box_mode ->setLayout(layout_mode);
 
   btn_rec_rec = new QToolButton();
-  btn_rec_rec->setToolTip("Record");
   btn_rec_continuous = new QToolButton();
-  btn_rec_continuous->setToolTip("Continuously record and save");
   btn_rec_new = new QToolButton();
-  btn_rec_new->setToolTip("New Recording");
   btn_rec_load = new QToolButton();
-  btn_rec_load->setToolTip("Load Recording");
   btn_rec_save = new QToolButton();
-  btn_rec_save->setToolTip("Save Recording");
 
   btn_rec_rec->setIcon(QIcon(":/icons/media-record.png"));
   btn_rec_rec->setIconSize(QSize(mode_icon_size,mode_icon_size));
@@ -109,22 +100,14 @@ PluginDVRWidget::PluginDVRWidget(PluginDVR * dvr, QWidget * parent) : QWidget(pa
 
 
   btn_seek_front = new QToolButton();
-  btn_seek_front->setToolTip("Seek to First Frame");
   btn_seek_frame_back = new QToolButton();
-  btn_seek_frame_back->setToolTip("Seek to Previous Frame");
   btn_seek_pause = new QToolButton();
-  btn_seek_pause->setToolTip("Pause Playback");
   btn_seek_frame_forward = new QToolButton();
-  btn_seek_frame_forward->setToolTip("Seek to Next Frame");
   btn_seek_end = new QToolButton();
-  btn_seek_end->setToolTip("Seek to Last Frame");
   btn_seek_play = new QToolButton();
-  btn_seek_play->setToolTip("Play Recording");
   btn_seek_live = new QToolButton();
-  btn_seek_live->setToolTip("Live View");
 
   btn_seek_wrap = new QToolButton();
-  btn_seek_wrap->setToolTip("Loop Playback");
 
   int seek_icon_size=24;
   btn_seek_front->setIcon(QIcon(":/icons/go-first-view.png"));
@@ -210,10 +193,10 @@ PluginDVRWidget::PluginDVRWidget(PluginDVR * dvr, QWidget * parent) : QWidget(pa
 
   label_info = new QLabel();
 
-  box_rec = new QGroupBox("Manage Recordings");
+  box_rec = new QGroupBox();
   box_rec ->setLayout(layout_rec);
 
-  box_seek = new QGroupBox("Record and Playback");
+  box_seek = new QGroupBox();
   box_seek ->setLayout(layout_seek);
 
   layout_dvr= new QVBoxLayout();
@@ -230,7 +213,40 @@ PluginDVRWidget::PluginDVRWidget(PluginDVR * dvr, QWidget * parent) : QWidget(pa
   //layout_main->addStretch();
   this->setLayout(layout_main);
 
+  retranslateUi();
+}
 
+void PluginDVRWidget::retranslateUi() {
+  btn_pause_refresh->setToolTip(tr("Refresh Paused Image"));
+  btn_mode_record->setToolTip(tr("DVR Recorder Mode"));
+  btn_mode_pause->setToolTip(tr("Pause Mode"));
+  btn_mode_off->setToolTip(tr("Live Mode (DVR Off)"));
+  box_mode->setTitle(tr("Mode Selection"));
+
+  btn_rec_rec->setToolTip(tr("Record"));
+  btn_rec_continuous->setToolTip(tr("Continuously record and save"));
+  btn_rec_new->setToolTip(tr("New Recording"));
+  btn_rec_load->setToolTip(tr("Load Recording"));
+  btn_rec_save->setToolTip(tr("Save Recording"));
+
+  btn_seek_front->setToolTip(tr("Seek to First Frame"));
+  btn_seek_frame_back->setToolTip(tr("Seek to Previous Frame"));
+  btn_seek_pause->setToolTip(tr("Pause Playback"));
+  btn_seek_frame_forward->setToolTip(tr("Seek to Next Frame"));
+  btn_seek_end->setToolTip(tr("Seek to Last Frame"));
+  btn_seek_play->setToolTip(tr("Play Recording"));
+  btn_seek_live->setToolTip(tr("Live View"));
+  btn_seek_wrap->setToolTip(tr("Loop Playback"));
+
+  box_rec->setTitle(tr("Manage Recordings"));
+  box_seek->setTitle(tr("Record and Playback"));
+}
+
+void PluginDVRWidget::changeEvent(QEvent * event) {
+  if (event->type() == QEvent::LanguageChange) {
+    retranslateUi();
+  }
+  QWidget::changeEvent(event);
 }
 
 
@@ -291,9 +307,11 @@ void PluginDVR::slotRecordContinuousToggled(){
   // If the FPS limiter is not enabled, inform the user
   if(!_fps_limit_enable->getBool()){
     QMessageBox::StandardButton reply;
-    reply = QMessageBox::question(w, "Warning! FPS limiter not enabled!", "The FPS limiter is not enabled. Writing all "
-                                  "frames could take a toll on your computer. You can enable the FPS limiter on the "
-                                  "left under DVR Settings. Do you still want to continue?", QMessageBox::Yes | QMessageBox::No);
+    reply = QMessageBox::question(w, tr("Warning! FPS limiter not enabled!"),
+                                  tr("The FPS limiter is not enabled. Writing all "
+                                     "frames could take a toll on your computer. You can enable the FPS limiter on the "
+                                     "left under DVR Settings. Do you still want to continue?"),
+                                  QMessageBox::Yes | QMessageBox::No);
 
     if(reply == QMessageBox::No){
       w->btn_rec_continuous->setChecked(false);
@@ -302,7 +320,7 @@ void PluginDVR::slotRecordContinuousToggled(){
   }
 
   // Ask the user where to store the recordings
-  const auto dir = QFileDialog::getExistingDirectory(nullptr, "Select Directory to store", "", QFileDialog::DontUseNativeDialog | QFileDialog::ShowDirsOnly);
+  const auto dir = QFileDialog::getExistingDirectory(nullptr, tr("Select Directory to store"), "", QFileDialog::DontUseNativeDialog | QFileDialog::ShowDirsOnly);
 
   // Check if 'cancel' was pressed
   if(dir.isEmpty()){
@@ -361,7 +379,7 @@ void PluginDVR::slotMovieLoad() {
   // Kubuntu 12.04 have very slow directory listing dialogs. The QT version is
   // pretty responsive.
   QString dirstr = QFileDialog::getExistingDirectory(
-      0,"Select Directory to Load", "",
+      0, tr("Select Directory to Load"), "",
       QFileDialog::DontUseNativeDialog | QFileDialog::ShowDirsOnly);
   if (dirstr!="") {
 
@@ -369,7 +387,7 @@ void PluginDVR::slotMovieLoad() {
     stream.clear();
     QDir dir(dirstr);
     QFileInfoList list = dir.entryInfoList ( QDir::Files | QDir::Readable, QDir::Name );
-    QProgressDialog * dlg = new QProgressDialog("Loading Movie from Files...","Cancel", 1,list.size());
+    QProgressDialog * dlg = new QProgressDialog(tr("Loading Movie from Files..."), tr("Cancel"), 1, list.size());
     dlg->setWindowModality(Qt::WindowModal);
     for (int i = 0 ; i < list.size(); i ++) {
       dlg->setValue(i+1);
@@ -400,8 +418,8 @@ void PluginDVR::slotMovieLoad() {
 
 void PluginDVR::slotMovieSave() {
   lock();
-  QString dir = QFileDialog::getExistingDirectory(0,"Select Directory to Save");
-  QProgressDialog * dlg = new QProgressDialog("Saving Movie to PNG Files...","Cancel", 1,stream.getFrameCount());
+  QString dir = QFileDialog::getExistingDirectory(0, tr("Select Directory to Save"));
+  QProgressDialog * dlg = new QProgressDialog(tr("Saving Movie to PNG Files..."), tr("Cancel"), 1, stream.getFrameCount());
   dlg->setWindowModality(Qt::WindowModal);
 
   if (dir!="") {
@@ -489,10 +507,10 @@ ProcessResult PluginDVR::process(FrameData * data, RenderOptions * options) {
       pause_frame.getFromFrameData(data);
       trigger_pause_refresh=false;
     }
-    status = "Pausing.";
+    status = tr("Pausing.");
   } else if (mode == DVRModeRecord) {
     if (is_recording || is_recording_continuous) {
-      status = "Recording mode. " + QString::number(stream.getFrameCount()) + " frames in buffer. ";
+      status = tr("Recording mode. %1 frames in buffer. ").arg(stream.getFrameCount());
 
       stream.setLimit(_max_frames->getInt());
 
@@ -501,7 +519,7 @@ ProcessResult PluginDVR::process(FrameData * data, RenderOptions * options) {
 
       // If recording is on, store the frame and possible detection_frame in the ringbuffers
       if (is_recording) {
-        status = status + "Currently storing all frames. ";
+        status += tr("Currently storing all frames. ");
         stream.appendFrame(data, _shift_on_exceed->getBool());
         if(detection_frame)
           stream.appendDetectionFrame(detection_frame, _shift_on_exceed->getBool());
@@ -510,7 +528,7 @@ ProcessResult PluginDVR::process(FrameData * data, RenderOptions * options) {
       // If continuous recording is on, store the frame and possible detection_frame on the disk
       if(is_recording_continuous) {
         double fps_limit = _fps_limit->getDouble();
-        status += "Currently writing " + QString::number(fps_limit) + " frames per second to disk. ";
+        status += tr("Currently writing %1 frames per second to disk. ").arg(fps_limit);
         // Check if enough time has passed to store the next frame and detection_frame
         auto now = duration_cast<milliseconds>(system_clock::now().time_since_epoch()).count();
         double interval_ms = 1000 / fps_limit;
@@ -532,16 +550,16 @@ ProcessResult PluginDVR::process(FrameData * data, RenderOptions * options) {
       // Update status text
       if (stream.getFrameCount() >= stream.getLimit()) {
         if (_shift_on_exceed->getBool()) {
-          status = status + " Past Max Frame Limit! Now Shift-Recoding!";
+          status += tr("Past Max Frame Limit! Now Shift-Recoding!");
         } else {
-          status = status + " Past Max Frame Limit! Dropping Frames!";
+          status += tr("Past Max Frame Limit! Dropping Frames!");
         }
       }
     } else {
-      status = "Recorded " + QString::number(stream.getFrameCount()) + " Frame(s)";
+      status = tr("Recorded %1 Frame(s)").arg(stream.getFrameCount());
     }
   } else {
-    status = "Live Pass-Through.";
+    status = tr("Live Pass-Through.");
   }
 
   if (mode==DVRModeRecord) {
@@ -573,13 +591,19 @@ ProcessResult PluginDVR::process(FrameData * data, RenderOptions * options) {
       }
     }
     if (stream.getFrameCount() <= 0 || seek_mode==SeekModeLive) {
-      stream_info = "Showing Live-View.";
+      stream_info = tr("Showing Live-View.");
     } else {
       double percent = 100.0 * ((double)stream.getCurrentFrameIndex()+1) / ((double)(stream.getFrameCount()));
       if (seek_mode==SeekModePause) {
-        stream_info = "Paused Playback at Frame " + QString::number(stream.getCurrentFrameIndex()+1) + "/" + QString::number(stream.getFrameCount()) + " (" + QString::number(percent,'f',2) + "%).";
+        stream_info = tr("Paused Playback at Frame %1/%2 (%3%).")
+                          .arg(stream.getCurrentFrameIndex() + 1)
+                          .arg(stream.getFrameCount())
+                          .arg(percent, 0, 'f', 2);
       } else {
-        stream_info = "Running Playback at Frame " + QString::number(stream.getCurrentFrameIndex()+1) + "/" + QString::number(stream.getFrameCount()) + " (" + QString::number(percent,'f',2) + "%).";
+        stream_info = tr("Running Playback at Frame %1/%2 (%3%).")
+                          .arg(stream.getCurrentFrameIndex() + 1)
+                          .arg(stream.getFrameCount())
+                          .arg(percent, 0, 'f', 2);
       }
     }
   }

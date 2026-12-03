@@ -30,6 +30,7 @@
 //#include <QPushButton>
 #include <QButtonGroup>
 #include <QDir>
+#include <QEvent>
 #include <QFileDialog>
 #include <QGroupBox>
 #include <QHBoxLayout>
@@ -54,8 +55,11 @@ class DVRNonBlockingWriter;
 class PluginDVRWidget : public QWidget
 {
   Q_OBJECT
+  protected:
+    void changeEvent(QEvent * event) override;
   public:
     explicit PluginDVRWidget(PluginDVR * dvr, QWidget * parent = nullptr);
+    void retranslateUi();
     JogDial * jog;
     QGroupBox * box_mode;
     QGroupBox * box_rec;

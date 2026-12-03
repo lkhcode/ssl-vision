@@ -32,13 +32,9 @@
 CameraCalibrationWidget::CameraCalibrationWidget(CameraParameters &_cp) : camera_parameters(_cp), detectEdges(false)
 {
   // The calibration points and the fit button:
-  QGroupBox* calibrationStepsBox = new QGroupBox(tr("Calibration Steps"));
+  calibrationStepsBox = new QGroupBox();
 
-  auto globalCameraIdLabel = new QLabel("Update control points based on the "
-                                        "<a "
-                                        "href=\"https://github.com/RoboCup-SSL/"
-                                        "ssl-vision/wiki/camera-calibration\">"
-                                        "global camera id</a>: ");
+  globalCameraIdLabel = new QLabel();
   globalCameraIdLabel->setTextFormat(Qt::RichText);
   globalCameraIdLabel->setTextInteractionFlags(Qt::TextBrowserInteraction);
   globalCameraIdLabel->setOpenExternalLinks(true);
@@ -51,28 +47,28 @@ CameraCalibrationWidget::CameraCalibrationWidget(CameraParameters &_cp) : camera
   connect(camera_parameters.additional_calibration_information->global_camera_id, SIGNAL(hasChanged(VarType*)),
       this, SLOT(global_camera_id_vartype_changed()));
 
-  openCvCalibrationCheckBox = new QCheckBox("Use OpenCV calibration with separate intrinsic and extrinsic model");
+  openCvCalibrationCheckBox = new QCheckBox();
   openCvCalibrationCheckBox->setChecked(camera_parameters.use_opencv_model->getBool());
   connect(openCvCalibrationCheckBox, SIGNAL(stateChanged(int)), this, SLOT(opencvCalibrationTypeChanged(int)));
   connect(camera_parameters.use_opencv_model, SIGNAL(hasChanged(VarType *)), this, SLOT(opencvCalibrationTypeChangedVarType()));
 
-  QPushButton* updateControlPointsButton = new QPushButton(tr("Update control points"));
+  updateControlPointsButton = new QPushButton();
   connect(updateControlPointsButton, SIGNAL(clicked()), SLOT(is_clicked_update_control_points()));
-  QPushButton* initialCalibrationButton = new QPushButton(tr("Do initial calibration"));
+  initialCalibrationButton = new QPushButton();
   connect(initialCalibrationButton, SIGNAL(clicked()), SLOT(is_clicked_initial()));
-  fullCalibrationButton = new QPushButton(tr("Do full calibration"));
+  fullCalibrationButton = new QPushButton();
   connect(fullCalibrationButton, SIGNAL(clicked()), SLOT(is_clicked_full()));
-  QPushButton* additionalPointsButton = new QPushButton(tr("Detect additional calibration points"));
+  additionalPointsButton = new QPushButton();
   connect(additionalPointsButton, SIGNAL(clicked()), SLOT(edges_is_clicked()));
-  QPushButton* resetButton = new QPushButton(tr("Reset"));
+  resetButton = new QPushButton();
   connect(resetButton, SIGNAL(clicked()), SLOT(is_clicked_reset()));
 
-  auto errorDescriptionLabel = new QLabel("Root Mean Squared Error (RMSE): ");
+  errorDescriptionLabel = new QLabel();
   errorValueLabel = new QLabel("");
 
-  QGroupBox* calibrationParametersBox = new QGroupBox(tr("Calibration Parameters"));
+  calibrationParametersBox = new QGroupBox();
   // The slider for the width of the line search corridor:
-  QLabel* widthLabel = new QLabel("Line Search Corridor Width (in mm) ");
+  widthLabel = new QLabel();
   lineSearchCorridorWidthSlider = new QSlider(Qt::Horizontal);
   lineSearchCorridorWidthSlider->setMinimum(50);
   lineSearchCorridorWidthSlider->setMaximum(800);
@@ -81,9 +77,9 @@ CameraCalibrationWidget::CameraCalibrationWidget(CameraParameters &_cp) : camera
   lineSearchCorridorWidthLabelRight->setNum(200);
   connect(lineSearchCorridorWidthSlider, SIGNAL(valueChanged(int)), this, SLOT(line_search_slider_changed(int)));
 
-  QGroupBox* cameraParametersBox = new QGroupBox(tr("Initial Camera Parameters"));
+  cameraParametersBox = new QGroupBox();
   // The slider for height control:
-  QLabel* heightLabel = new QLabel("Camera Height (in mm) ");
+  heightLabel = new QLabel();
   cameraHeightSlider = new QSlider(Qt::Horizontal);
   cameraHeightSlider->setMinimum((int)camera_parameters.tz->getMin());
   cameraHeightSlider->setMaximum((int)camera_parameters.tz->getMax());
@@ -92,7 +88,7 @@ CameraCalibrationWidget::CameraCalibrationWidget(CameraParameters &_cp) : camera
   cameraHeightLabelRight->setNum((int)camera_parameters.tz->getDouble());
   connect(cameraHeightSlider, SIGNAL(valueChanged(int)), this, SLOT(cameraheight_slider_changed(int)));
   // Distortion slider
-  QLabel* distortionLabel = new QLabel("Distortion ");
+  distortionLabel = new QLabel();
   distortionSlider = new QSlider(Qt::Horizontal);
   distortionSlider->setMinimum((int)(camera_parameters.distortion->getMin()*100));
   distortionSlider->setMaximum((int)(camera_parameters.distortion->getMax()*100));
@@ -145,6 +141,38 @@ CameraCalibrationWidget::CameraCalibrationWidget(CameraParameters &_cp) : camera
   vbox2->addWidget(calibrationParametersBox);
   vbox2->addWidget(cameraParametersBox);
   this->setLayout(vbox2);
+
+  retranslateUi();
+}
+
+void CameraCalibrationWidget::retranslateUi()
+{
+  calibrationStepsBox->setTitle(tr("Calibration Steps"));
+  globalCameraIdLabel->setText(tr("Update control points based on the "
+                                  "<a "
+                                  "href=\"https://github.com/RoboCup-SSL/"
+                                  "ssl-vision/wiki/camera-calibration\">"
+                                  "global camera id</a>: "));
+  openCvCalibrationCheckBox->setText(tr("Use OpenCV calibration with separate intrinsic and extrinsic model"));
+  updateControlPointsButton->setText(tr("Update control points"));
+  initialCalibrationButton->setText(tr("Do initial calibration"));
+  fullCalibrationButton->setText(tr("Do full calibration"));
+  additionalPointsButton->setText(tr("Detect additional calibration points"));
+  resetButton->setText(tr("Reset"));
+  errorDescriptionLabel->setText(tr("Root Mean Squared Error (RMSE): "));
+  calibrationParametersBox->setTitle(tr("Calibration Parameters"));
+  widthLabel->setText(tr("Line Search Corridor Width (in mm) "));
+  cameraParametersBox->setTitle(tr("Initial Camera Parameters"));
+  heightLabel->setText(tr("Camera Height (in mm) "));
+  distortionLabel->setText(tr("Distortion "));
+}
+
+void CameraCalibrationWidget::changeEvent(QEvent *event)
+{
+  if (event->type() == QEvent::LanguageChange) {
+    retranslateUi();
+  }
+  QWidget::changeEvent(event);
 }
 
 CameraCalibrationWidget::~CameraCalibrationWidget()

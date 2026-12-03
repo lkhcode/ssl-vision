@@ -68,7 +68,7 @@ PluginAutoColorCalibration::~PluginAutoColorCalibration() {
 QWidget *PluginAutoColorCalibration::getControlWidget() {
   if (accw == nullptr) {
     accw = new AutomatedColorCalibWidget(global_lut);
-    accw->set_status("Samples Captured: " + QString::number(v_calibration_points->getChildrenCount()));
+    accw->set_status(tr("Samples Captured: %1").arg(v_calibration_points->getChildrenCount()));
   }
 
   return (QWidget *) accw;
@@ -145,7 +145,7 @@ void PluginAutoColorCalibration::process_gui_commands() {
   if (accw->pending_update) {
     accw->pending_update = false;
     runCalibration();
-    accw->set_status("Triggered calibration");
+    accw->set_status(tr("Triggered calibration"));
   }
 }
 
@@ -193,7 +193,7 @@ void PluginAutoColorCalibration::addCalibrationPoint(const yuv &color, int chann
   v_point->addChild(new VarTrigger("Remove"));
   v_calibration_points->addChild(v_point);
 
-  accw->set_status("Samples Captured: " + QString::number(v_calibration_points->getChildrenCount()));
+  accw->set_status(tr("Samples Captured: %1").arg(v_calibration_points->getChildrenCount()));
 }
 
 void PluginAutoColorCalibration::removeMarkedCalibrationPoints() {
