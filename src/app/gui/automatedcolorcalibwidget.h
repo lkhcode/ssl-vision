@@ -26,6 +26,9 @@
 #include <QSlider>
 #include <QLabel>
 #include <QListWidget>
+#include <QGroupBox>
+#include <QPushButton>
+#include <QEvent>
 #include <lut3d.h>
 #include "glLUTwidget.h"
 
@@ -33,9 +36,21 @@ class AutomatedColorCalibWidget : public QWidget {
 Q_OBJECT
 
 private:
+    QGroupBox * calibrationStepsBox;
+    QPushButton * resetLUTButton;
+    QPushButton * resetCalibrationButton;
+    QPushButton * initialCalibrationButton;
+    QPushButton * updateCalibrationButton;
+    QLabel * samples_hint_label;
+    QGroupBox * statusBox;
+    QLabel * status_title_label;
     QLabel * status_label;
     QListWidget * list;
+    const LUT3D * _lut;
     void updateList(const LUT3D * lut);
+
+protected:
+    void changeEvent(QEvent * event) override;
 
 public:
     explicit AutomatedColorCalibWidget(const LUT3D * lut);
@@ -44,6 +59,7 @@ public:
 
     void focusInEvent(QFocusEvent *event) override;
     void set_status(const QString &status);
+    void retranslateUi();
 
     int currentChannel = -1;
     bool pending_reset = false;

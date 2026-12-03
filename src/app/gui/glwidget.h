@@ -27,6 +27,7 @@
 #include <QMutex>
 #include <QWheelEvent>
 #include <QKeyEvent>
+#include <QEvent>
 #include <QAction>
 #include <QMessageBox>
 #include <QFileDialog>
@@ -60,8 +61,12 @@ protected:
   QPoint mouseStart;
   double mouseStartPanX;
   double mouseStartPanY;
+  QAction * actionSave;
   QAction * actionFlipV;
   QAction * actionFlipH;
+  QAction * actionHelp;
+  QAction * actionZoomFit;
+  QAction * actionZoomNormal;
   QAction * actionBB;
   QAction * actionOn;
   QWidgetAction * actionColorPicker;
@@ -76,6 +81,7 @@ protected:
   void mouseReleaseEvent ( QMouseEvent * event );
   void mouseMoveEvent ( QMouseEvent * event );
   void paintEvent(QPaintEvent * e);
+  void changeEvent(QEvent * event) override;
 
   RingBuffer<FrameData> * rb_bb;
 
@@ -106,6 +112,7 @@ public:
   }
   GLWidget(QWidget *parent = 0, bool allow_qpainter_overlay=true);
   virtual ~GLWidget();
+  void retranslateUi();
 
   virtual void focusInEvent ( QFocusEvent * event )
   {

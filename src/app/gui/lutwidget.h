@@ -26,6 +26,7 @@
 #include <QWidget>
 #include <QListWidget>
 #include <QToolBar>
+#include <QEvent>
 #include "convex_hull_image_mask.h"
 
 /*!
@@ -42,7 +43,9 @@ protected:
     QListWidget * list;
     GLLUTWidget * gllut;
     QToolBar * toolbar;
+    LUT3D * _lut;
     void updateList(LUT3D * lut);
+    void changeEvent(QEvent * event) override;
     LUTChannelMode _mode;
 protected slots:
     void selectChannel(int c);
@@ -52,6 +55,7 @@ public:
     void add_del_Pixel(yuv color, bool add, bool continuing_undo);
     void sampleImage(const RawImage & img, ConvexHullImageMask & mask);
     void focusInEvent ( QFocusEvent * event );
+    void retranslateUi();
     LUTWidget(LUT3D * lut, LUTChannelMode mode);
     ~LUTWidget();
 };

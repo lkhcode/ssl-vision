@@ -25,6 +25,7 @@
 #include <QMutex>
 #include <QWheelEvent>
 #include <QKeyEvent>
+#include <QEvent>
 #include <QAction>
 #include <QMessageBox>
 #include <QFileDialog>
@@ -148,11 +149,16 @@ class GLLUTWidget : public QGLWidget, public RealTimeDisplayWidget
 protected:
   deque<UndoState *> undoStack;
   deque<UndoState *> redoStack;
+  QAction * actionHelp;
+  QAction * actionZoomNormal;
+  QAction * actionSwitchMode;
   QAction * actionRedo;
   QAction * actionUndo;
   QAction * actionExclusiveMode;
   QAction * actionViewToggleBackground;
   QAction * actionViewToggleOtherChannels;
+  QAction * actionClearSampler;
+  void changeEvent(QEvent * event) override;
   protected slots:
   void editUndo(); //performs an undo
   void editRedo(); //performs a redo
@@ -218,6 +224,7 @@ public:
 
   GLLUTWidget(LUTChannelMode mode, QWidget *parent = 0);
   virtual ~GLLUTWidget();
+  void retranslateUi();
 
   virtual void focusInEvent ( QFocusEvent * event )
   {

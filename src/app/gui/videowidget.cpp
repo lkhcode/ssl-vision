@@ -22,10 +22,11 @@
 #include "videowidget.h"
 
 VideoWidget::VideoWidget(QString title, QWidget * vis)
+  : video_title_(title), has_video_stats_(false)
 {
   setupUi(this);
-  this->setWindowTitle(title);
-  titleLabel->setText(title);
+  this->setWindowTitle(video_title_);
+  titleLabel->setText(video_title_);
 
   _vis=vis;
 
@@ -37,7 +38,6 @@ VideoWidget::VideoWidget(QString title, QWidget * vis)
   actionWindow->setCheckable(true);
   actionWindow->setIcon(QIcon(":/icons/window-new.png"));
   actionWindow->setShortcut(QKeySequence("Ctrl+w"));
-  actionWindow->setToolTip("Toggle separate window (Ctrl-w)");
   actionWindow->setShortcutContext(Qt::WidgetShortcut);
   if (vis!=0)
     vis->addAction(actionWindow);
@@ -48,11 +48,12 @@ VideoWidget::VideoWidget(QString title, QWidget * vis)
   actionFullscreen->setCheckable(true);
   actionFullscreen->setIcon(QIcon(":/icons/view-fullscreen.png"));
   actionFullscreen->setShortcut(QKeySequence("Ctrl+f"));
-  actionFullscreen->setToolTip("Toggle Fullscreen (Ctrl-f)");
   actionFullscreen->setShortcutContext(Qt::WidgetShortcut);
   if (vis!=0)
     vis->addAction(actionFullscreen);
   connect(actionFullscreen, SIGNAL(triggered(bool)), this, SLOT(toggleFullScreen(bool)));
+
+  retranslateUi();
 
 
   toolbar->setIconSize(QSize(16,16));
@@ -181,11 +182,35 @@ void VideoWidget::closeEvent ( QCloseEvent * event )
   event->ignore();
 }
 
+void VideoWidget::retranslateUi()
+{
+  actionWindow->setToolTip(tr("Toggle separate window (Ctrl-w)"));
+  actionFullscreen->setToolTip(tr("Toggle Fullscreen (Ctrl-f)"));
+  if (has_video_stats_) {
+    processVideoStats(last_video_stats_);
+  }
+}
+
+void VideoWidget::changeEvent(QEvent * event)
+{
+  if (event->type() == QEvent::LanguageChange) {
+    Ui_VideoWidget::retranslateUi(this);
+    titleLabel->setText(video_title_);
+    setWindowTitle(video_title_);
+    retranslateUi();
+  }
+  QWidget::changeEvent(event);
+}
+
 void VideoWidget::processVideoStats(VideoStats stats)
 {
   //our display-widget as thrown us a stat-update event
   //let's display it
+  last_video_stats_ = stats;
+  has_video_stats_ = true;
   statLabel->setText(
-    "Capture: "+ QString::number(stats.capture_stats.fps_capture,'f',2)  + " fps | Display: " + QString::number(stats.fps_draw,'f',2) + " fps | "
-    + QString::number(stats.fps_loop,'f',2) + " its/s");
+    tr("Capture: %1 fps | Display: %2 fps | %3 its/s")
+      .arg(QString::number(stats.capture_stats.fps_capture,'f',2))
+      .arg(QString::number(stats.fps_draw,'f',2))
+      .arg(QString::number(stats.fps_loop,'f',2)));
 }

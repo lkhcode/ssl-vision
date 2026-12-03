@@ -21,11 +21,14 @@
 
 
 #include "lutwidget.h"
+#include <QCoreApplication>
 #include <QGroupBox>
+#include <algorithm>
 
 LUTWidget::LUTWidget(LUT3D * lut, LUTChannelMode mode)
 {
   _mode=mode;
+  _lut=lut;
   toolbar=new QToolBar();
   vbox=new QBoxLayout(QBoxLayout::TopToBottom);
   hbox=new QBoxLayout(QBoxLayout::LeftToRight);
@@ -75,9 +78,10 @@ void LUTWidget::selectChannel(int c) {
 }
 
 void LUTWidget::updateList(LUT3D * lut) {
+  _lut = lut;
   QListWidgetItem * item;
   for (unsigned int i=0;i<lut->channels.size();i++) {
-    item=new QListWidgetItem(QString::fromStdString(lut->channels[i].label));
+    item=new QListWidgetItem(QCoreApplication::translate("LUTColor", lut->channels[i].label.c_str()));
     QPixmap p(16,16);
     p.fill(QColor(lut->channels[i].draw_color.r,lut->channels[i].draw_color.g,lut->channels[i].draw_color.b));
     QPainter painter(&p);
@@ -87,6 +91,24 @@ void LUTWidget::updateList(LUT3D * lut) {
     item->setIcon(p);
     list->addItem(item);
   }
+}
+
+void LUTWidget::retranslateUi() {
+  if (_lut == nullptr) return;
+  const int count = std::min<int>(list->count(), static_cast<int>(_lut->channels.size()));
+  for (int i = 0; i < count; ++i) {
+    list->item(i)->setText(QCoreApplication::translate("LUTColor", _lut->channels[i].label.c_str()));
+  }
+  if (list->count() > 0) {
+    list->setFixedWidth(list->sizeHintForColumn(0) + 5);
+  }
+}
+
+void LUTWidget::changeEvent(QEvent * event) {
+  if (event->type() == QEvent::LanguageChange) {
+    retranslateUi();
+  }
+  QWidget::changeEvent(event);
 }
 
 void LUTWidget::samplePixel(const yuv & color) {

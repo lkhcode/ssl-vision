@@ -22,24 +22,26 @@
 
 #include "automatedcolorcalibwidget.h"
 #include <QCheckBox>
+#include <QCoreApplication>
 #include <QVBoxLayout>
 #include <QGroupBox>
 #include <QPushButton>
+#include <algorithm>
 
-AutomatedColorCalibWidget::AutomatedColorCalibWidget(const LUT3D *lut) {
+AutomatedColorCalibWidget::AutomatedColorCalibWidget(const LUT3D *lut) : _lut(lut) {
 
-  QGroupBox *calibrationStepsBox = new QGroupBox(tr("Calibration Steps"));
+  calibrationStepsBox = new QGroupBox();
 
-  QPushButton *resetLUTButton = new QPushButton(tr("Clear LUT"));
+  resetLUTButton = new QPushButton();
   connect(resetLUTButton, SIGNAL(clicked()), SLOT(resetLut()));
 
-  QPushButton *resetCalibrationButton = new QPushButton(tr("Remove all samples"));
+  resetCalibrationButton = new QPushButton();
   connect(resetCalibrationButton, SIGNAL(clicked()), SLOT(reset()));
 
-  QPushButton *initialCalibrationButton = new QPushButton(tr("Initialize LUT"));
+  initialCalibrationButton = new QPushButton();
   connect(initialCalibrationButton, SIGNAL(clicked()), SLOT(initialize()));
 
-  QPushButton *updateCalibrationButton = new QPushButton(tr("Update LUT"));
+  updateCalibrationButton = new QPushButton();
   connect(updateCalibrationButton, SIGNAL(clicked()), SLOT(update()));
 
   list = new QListWidget(this);
@@ -51,10 +53,11 @@ AutomatedColorCalibWidget::AutomatedColorCalibWidget(const LUT3D *lut) {
   list->setFocusPolicy(Qt::NoFocus);
   setFocusPolicy(Qt::StrongFocus);
 
+  samples_hint_label = new QLabel();
+
   auto *samplesLayout = new QHBoxLayout;
   samplesLayout->addWidget(list);
-  samplesLayout->addWidget(new QLabel(
-          "Select color and collect samples in image\nYou can find the collected samples in the config tree on the left"));
+  samplesLayout->addWidget(samples_hint_label);
   auto* samplesBox = new QGroupBox();
   samplesBox->setLayout(samplesLayout);
 
@@ -71,9 +74,10 @@ AutomatedColorCalibWidget::AutomatedColorCalibWidget(const LUT3D *lut) {
 
   status_label = new QLabel("/");
 
-  QGroupBox *statusBox = new QGroupBox(tr("Status"));
+  statusBox = new QGroupBox();
+  status_title_label = new QLabel();
   auto *statusGrid = new QGridLayout;
-  statusGrid->addWidget(new QLabel("Status: "), 0, 0, 1, 1);
+  statusGrid->addWidget(status_title_label, 0, 0, 1, 1);
   statusGrid->addWidget(status_label, 0, 1, 1, 2);
   statusGrid->setColumnStretch(1, 1);
   statusBox->setLayout(statusGrid);
@@ -85,6 +89,8 @@ AutomatedColorCalibWidget::AutomatedColorCalibWidget(const LUT3D *lut) {
   vbox2->addStretch(1);
   vbox2->addWidget(statusBox);
   this->setLayout(vbox2);
+
+  retranslateUi();
 }
 
 void AutomatedColorCalibWidget::selectChannel(int c) {
@@ -94,9 +100,10 @@ void AutomatedColorCalibWidget::selectChannel(int c) {
 }
 
 void AutomatedColorCalibWidget::updateList(const LUT3D *lut) {
+  _lut = lut;
   QListWidgetItem *item;
   for (const auto &channel : lut->channels) {
-    item = new QListWidgetItem(QString::fromStdString(channel.label));
+    item = new QListWidgetItem(QCoreApplication::translate("LUTColor", channel.label.c_str()));
     QPixmap p(16, 16);
     p.fill(QColor(channel.draw_color.r, channel.draw_color.g, channel.draw_color.b));
     QPainter painter(&p);
@@ -106,6 +113,35 @@ void AutomatedColorCalibWidget::updateList(const LUT3D *lut) {
     item->setIcon(p);
     list->addItem(item);
   }
+}
+
+void AutomatedColorCalibWidget::retranslateUi() {
+  calibrationStepsBox->setTitle(tr("Calibration Steps"));
+  resetLUTButton->setText(tr("Clear LUT"));
+  resetCalibrationButton->setText(tr("Remove all samples"));
+  initialCalibrationButton->setText(tr("Initialize LUT"));
+  updateCalibrationButton->setText(tr("Update LUT"));
+  samples_hint_label->setText(tr(
+      "Select color and collect samples in image\nYou can find the collected samples in the config tree on the left"));
+  statusBox->setTitle(tr("Status"));
+  status_title_label->setText(tr("Status: "));
+
+  if (_lut != nullptr) {
+    const int count = std::min<int>(list->count(), static_cast<int>(_lut->channels.size()));
+    for (int i = 0; i < count; ++i) {
+      list->item(i)->setText(QCoreApplication::translate("LUTColor", _lut->channels[i].label.c_str()));
+    }
+    if (list->count() > 0) {
+      list->setFixedWidth(list->sizeHintForColumn(0) + 5);
+    }
+  }
+}
+
+void AutomatedColorCalibWidget::changeEvent(QEvent *event) {
+  if (event->type() == QEvent::LanguageChange) {
+    retranslateUi();
+  }
+  QWidget::changeEvent(event);
 }
 
 void AutomatedColorCalibWidget::focusInEvent(QFocusEvent *event) {

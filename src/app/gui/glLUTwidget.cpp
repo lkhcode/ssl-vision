@@ -396,11 +396,10 @@ GLLUTWidget::GLLUTWidget(LUTChannelMode mode, QWidget *parent) : QGLWidget(paren
   actionSave->setShortcutContext(Qt::WidgetShortcut);
   addAction(actionSave);*/
 
-  QAction * actionHelp = new QAction(this);
+  actionHelp = new QAction(this);
   actionHelp->setObjectName("actionHelp");
   actionHelp->setIcon(QIcon(":/icons/help-contents.png"));
   actionHelp->setShortcut(QKeySequence("Ctrl+h"));
-  actionHelp->setToolTip("Show keyboard shortcuts (Ctrl-h)");
   actionHelp->setShortcutContext(Qt::WidgetShortcut);
   addAction(actionHelp);
 
@@ -412,20 +411,18 @@ GLLUTWidget::GLLUTWidget(LUTChannelMode mode, QWidget *parent) : QGLWidget(paren
   actionZoomFit->setShortcutContext(Qt::WidgetShortcut);
   addAction(actionZoomFit);*/
 
-  QAction * actionZoomNormal = new QAction(this);
+  actionZoomNormal = new QAction(this);
   actionZoomNormal->setObjectName("actionZoomNormal");
   actionZoomNormal->setIcon(QIcon(":/icons/zoom-original.png"));
   actionZoomNormal->setShortcut(QKeySequence("Home"));
   actionZoomNormal->setShortcutContext(Qt::WidgetShortcut);
-  actionZoomNormal->setToolTip("Zoom to 100% (Home)");
   addAction(actionZoomNormal);
 
-  QAction * actionSwitchMode = new QAction(this);
+  actionSwitchMode = new QAction(this);
   actionSwitchMode->setObjectName("actionSwitchMode");
   actionSwitchMode->setIcon(QIcon(":/icons/3d.png"));
   actionSwitchMode->setShortcut(QKeySequence("Home"));
   actionSwitchMode->setShortcutContext(Qt::WidgetShortcut);
-  actionSwitchMode->setToolTip("Switch Mode");
   addAction(actionSwitchMode);
 
   actionViewToggleBackground = new QAction(this);
@@ -435,7 +432,6 @@ GLLUTWidget::GLLUTWidget(LUTChannelMode mode, QWidget *parent) : QGLWidget(paren
   actionViewToggleBackground->setChecked(true);
   actionViewToggleBackground->setShortcut(QKeySequence("b"));
   actionViewToggleBackground->setShortcutContext(Qt::WidgetShortcut);
-  actionViewToggleBackground->setToolTip("Display Background");
   addAction(actionViewToggleBackground);
 
   actionViewToggleOtherChannels = new QAction(this);
@@ -445,7 +441,6 @@ GLLUTWidget::GLLUTWidget(LUTChannelMode mode, QWidget *parent) : QGLWidget(paren
   actionViewToggleOtherChannels->setChecked(true);
   actionViewToggleOtherChannels->setShortcut(QKeySequence("o"));
   actionViewToggleOtherChannels->setShortcutContext(Qt::WidgetShortcut);
-  actionViewToggleOtherChannels->setToolTip("Display All Channels");
   if (mode==LUTChannelMode_Bitwise) {
     addAction(actionViewToggleOtherChannels);
   }
@@ -461,7 +456,6 @@ GLLUTWidget::GLLUTWidget(LUTChannelMode mode, QWidget *parent) : QGLWidget(paren
   actionUndo->setIcon(QIcon(":/icons/undo.png"));
   actionUndo->setShortcut(QKeySequence("Backspace"));
   actionUndo->setShortcutContext(Qt::WidgetShortcut);
-  actionUndo->setToolTip("Undo");
   addAction(actionUndo);
 
   actionRedo = new QAction(this);
@@ -470,7 +464,6 @@ GLLUTWidget::GLLUTWidget(LUTChannelMode mode, QWidget *parent) : QGLWidget(paren
   actionRedo->setIcon(QIcon(":/icons/redo.png"));
   actionRedo->setShortcut(QKeySequence("Insert"));
   actionRedo->setShortcutContext(Qt::WidgetShortcut);
-  actionRedo->setToolTip("Redo");
   addAction(actionRedo);
 
   QAction * actionSep2 = new QAction(this);
@@ -484,20 +477,20 @@ GLLUTWidget::GLLUTWidget(LUTChannelMode mode, QWidget *parent) : QGLWidget(paren
   actionExclusiveMode->setCheckable(true);
   actionExclusiveMode->setShortcut(QKeySequence("x"));
   actionExclusiveMode->setShortcutContext(Qt::WidgetShortcut);
-  actionExclusiveMode->setToolTip("Exclusive Channel Mode");
   if (mode==LUTChannelMode_Bitwise) {
     addAction(actionExclusiveMode);
   } else {
     actionExclusiveMode->setChecked(true);
   }
 
-  QAction * actionClearSampler = new QAction(this);
+  actionClearSampler = new QAction(this);
   actionClearSampler->setObjectName("actionClearSampler");
   actionClearSampler->setIcon(QIcon(":/icons/xload.png"));
   actionClearSampler->setShortcut(QKeySequence("c"));
   actionClearSampler->setShortcutContext(Qt::WidgetShortcut);
-  actionClearSampler->setToolTip("Clear Sampler");
   addAction(actionClearSampler);
+
+  retranslateUi();
 
   connect(actionViewToggleBackground, SIGNAL(triggered()), this, SLOT(redraw()));
   connect(actionViewToggleOtherChannels, SIGNAL(triggered()), this, SLOT(rebuildAndRedraw()));
@@ -517,6 +510,27 @@ GLLUTWidget::GLLUTWidget(LUTChannelMode mode, QWidget *parent) : QGLWidget(paren
 GLLUTWidget::~GLLUTWidget()
 {
   //delete texture;
+}
+
+void GLLUTWidget::retranslateUi()
+{
+  actionHelp->setToolTip(tr("Show keyboard shortcuts (Ctrl-h)"));
+  actionZoomNormal->setToolTip(tr("Zoom to 100% (Home)"));
+  actionSwitchMode->setToolTip(tr("Switch Mode"));
+  actionViewToggleBackground->setToolTip(tr("Display Background"));
+  actionViewToggleOtherChannels->setToolTip(tr("Display All Channels"));
+  actionUndo->setToolTip(tr("Undo"));
+  actionRedo->setToolTip(tr("Redo"));
+  actionExclusiveMode->setToolTip(tr("Exclusive Channel Mode"));
+  actionClearSampler->setToolTip(tr("Clear Sampler"));
+}
+
+void GLLUTWidget::changeEvent(QEvent * event)
+{
+  if (event->type() == QEvent::LanguageChange) {
+    retranslateUi();
+  }
+  QGLWidget::changeEvent(event);
 }
 
 void GLLUTWidget::initializeGL()
@@ -970,8 +984,8 @@ void GLLUTWidget::callZoomFit()
 
 void GLLUTWidget::callHelp()
 {
-  QMessageBox::information(this,"Keyboard and Mouse shortcuts",
-                           "Left-Click: Draw\nRight-Click: Fill\nShift-Modifier: Erase Current Channel\nCtrl-Modifier: 9 pixel stroke\na / z or MouseWheel: Move through slices\nm: switch drawing (m)odes\nb: toggle (b)ackground\ni:  sample entire image\nc: clear sampler\n");
+  QMessageBox::information(this, tr("Keyboard and Mouse shortcuts"),
+                           tr("Left-Click: Draw\nRight-Click: Fill\nShift-Modifier: Erase Current Channel\nCtrl-Modifier: 9 pixel stroke\na / z or MouseWheel: Move through slices\nm: switch drawing (m)odes\nb: toggle (b)ackground\ni:  sample entire image\nc: clear sampler\n"));
 }
 
 void GLLUTWidget::switchMode()

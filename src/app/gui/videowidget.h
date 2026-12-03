@@ -24,6 +24,7 @@
 
 #include <QToolBar>
 #include <QCloseEvent>
+#include <QEvent>
 #include <QSplitter>
 #include "ui_videowidget.h"
 #include "videostats.h"
@@ -42,12 +43,17 @@ class VideoWidget : public QWidget, public Ui_VideoWidget {
     QAction * actionWindow;
     QAction * actionFullscreen;
     QWidget * _vis; //our child-widget (e.g. GlWidget or HistWidget)
+    QString video_title_;
+    VideoStats last_video_stats_;
+    bool has_video_stats_;
     void closeEvent(QCloseEvent * event);
     void focusInEvent(QFocusEvent * event);
+    void changeEvent(QEvent * event) override;
 
   public:
     VideoWidget(QString title = "Unnamed", QWidget * vis = 0);
     virtual ~VideoWidget();
+    void retranslateUi();
 
   public slots:
     void processVideoStats(VideoStats stats);

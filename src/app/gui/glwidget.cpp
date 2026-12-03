@@ -102,51 +102,45 @@ GLWidget::GLWidget ( QWidget *parent , bool allow_qpainter_overlay) : QGLWidget 
   actionColorPicker->setToolTip ( "RGB Color Picker\n(Left click in image to use)" );
   addAction ( actionColorPicker );*/
 
-  QAction * actionSave = new QAction ( this );
+  actionSave = new QAction ( this );
   actionSave->setObjectName ( "actionSave" );
   actionSave->setIcon ( QIcon ( ":/icons/document-save.png" ) );
   actionSave->setShortcut ( QKeySequence ( "Ctrl+s" ) );
-  actionSave->setToolTip ( "Save Image... (Ctrl-s)" );
   actionSave->setShortcutContext ( Qt::WidgetShortcut );
   addAction ( actionSave );
 
 
   actionFlipV = new QAction ( this );
   actionFlipV->setObjectName ( "actionFlipV" );
-  actionFlipV->setToolTip ( "Flip image vertically" );
   actionFlipV->setCheckable ( true );
   actionFlipV->setIcon ( QIcon ( ":/icons/delete_table_row.png" ) );
   addAction ( actionFlipV );
 
   actionFlipH = new QAction ( this );
   actionFlipH->setObjectName ( "actionFlipH" );
-  actionFlipH->setToolTip ( "Flip image horizontally" );
   actionFlipH->setCheckable ( true );
   actionFlipH->setIcon ( QIcon ( ":/icons/delete_table_col.png" ) );
   addAction ( actionFlipH );
 
-  QAction * actionHelp = new QAction ( this );
+  actionHelp = new QAction ( this );
   actionHelp->setObjectName ( "actionHelp" );
   actionHelp->setIcon ( QIcon ( ":/icons/help-contents.png" ) );
   actionHelp->setShortcut ( QKeySequence ( "Ctrl+h" ) );
-  actionHelp->setToolTip ( "Show keyboard shortcuts (Ctrl-h)" );
   actionHelp->setShortcutContext ( Qt::WidgetShortcut );
   addAction ( actionHelp );
 
-  QAction * actionZoomFit = new QAction ( this );
+  actionZoomFit = new QAction ( this );
   actionZoomFit->setObjectName ( "actionZoomFit" );
   actionZoomFit->setIcon ( QIcon ( ":/icons/zoom-best-fit.png" ) );
   actionZoomFit->setShortcut ( QKeySequence ( "Space" ) );
-  actionZoomFit->setToolTip ( "Zoom to Fit (Space)" );
   actionZoomFit->setShortcutContext ( Qt::WidgetShortcut );
   addAction ( actionZoomFit );
 
-  QAction * actionZoomNormal = new QAction ( this );
+  actionZoomNormal = new QAction ( this );
   actionZoomNormal->setObjectName ( "actionZoomNormal" );
   actionZoomNormal->setIcon ( QIcon ( ":/icons/zoom-original.png" ) );
   actionZoomNormal->setShortcut ( QKeySequence ( "Home" ) );
   actionZoomNormal->setShortcutContext ( Qt::WidgetShortcut );
-  actionZoomNormal->setToolTip ( "Zoom to 100% (Home)" );
   addAction ( actionZoomNormal );
 
   actionOn = new QAction ( this );
@@ -155,9 +149,10 @@ GLWidget::GLWidget ( QWidget *parent , bool allow_qpainter_overlay) : QGLWidget 
   actionOn->setChecked ( true );
   actionOn->setShortcut ( QKeySequence ( "Ctrl+p" ) );
   actionOn->setShortcutContext ( Qt::WidgetShortcut );
-  actionOn->setToolTip ( "Turn display on/off (Ctrl-p)" );
   actionOn->setIcon ( QIcon ( ":/icons/application-exit.png" ) );
   addAction ( actionOn );
+
+  retranslateUi();
 
   connect ( actionSave, SIGNAL ( triggered() ), this, SLOT ( saveImage() ) );
   connect ( actionFlipV, SIGNAL ( triggered ( bool ) ), this, SLOT ( flipImage() ) );
@@ -172,6 +167,23 @@ GLWidget::GLWidget ( QWidget *parent , bool allow_qpainter_overlay) : QGLWidget 
 
 GLWidget::~GLWidget() {
   //delete colorPicker;
+}
+
+void GLWidget::retranslateUi() {
+  actionSave->setToolTip(tr("Save Image... (Ctrl-s)"));
+  actionFlipV->setToolTip(tr("Flip image vertically"));
+  actionFlipH->setToolTip(tr("Flip image horizontally"));
+  actionHelp->setToolTip(tr("Show keyboard shortcuts (Ctrl-h)"));
+  actionZoomFit->setToolTip(tr("Zoom to Fit (Space)"));
+  actionZoomNormal->setToolTip(tr("Zoom to 100% (Home)"));
+  actionOn->setToolTip(tr("Turn display on/off (Ctrl-p)"));
+}
+
+void GLWidget::changeEvent(QEvent * event) {
+  if (event->type() == QEvent::LanguageChange) {
+    retranslateUi();
+  }
+  QGLWidget::changeEvent(event);
 }
 
 
@@ -328,8 +340,8 @@ void GLWidget::callZoomFit() {
 }
 
 void GLWidget::callHelp() {
-  QMessageBox::information ( this,"Keyboard and Mouse shortcuts",
-                             "Left-Click: Pick RGB Color\nShift-Modifier: Erase pixel from LUT\nShift-Ctrl-Modifier: Add pixel to LUT\nArrow-Keys (or Right-Drag Mouse): Panning\nPage Up/Down (or Mousewheel): Zooming\nHome: Reset Zoom to 100%\nSpace: Reset Zoom to Best Fit\nCtrl-f: Toggle Fullscreen\nCtrl-w: Toggle Detach Window" );
+  QMessageBox::information ( this, tr("Keyboard and Mouse shortcuts"),
+                             tr("Left-Click: Pick RGB Color\nShift-Modifier: Erase pixel from LUT\nShift-Ctrl-Modifier: Add pixel to LUT\nArrow-Keys (or Right-Drag Mouse): Panning\nPage Up/Down (or Mousewheel): Zooming\nHome: Reset Zoom to 100%\nSpace: Reset Zoom to Best Fit\nCtrl-f: Toggle Fullscreen\nCtrl-w: Toggle Detach Window") );
 }
 
 void GLWidget::keyPressEvent ( QKeyEvent * event ) {
@@ -396,9 +408,9 @@ void GLWidget::saveImage() {
   }
   if ( temp.getWidth() > 1 && temp.getHeight() > 1 ) {
     QFileDialog dialog ( this,
-                         "Export image to file...",
+                         tr("Export image to file..."),
                          "",
-                         "PNG (*.png)" );
+                         tr("PNG (*.png)") );
     dialog.setOption(QFileDialog::Option::DontConfirmOverwrite, false);
     dialog.setDefaultSuffix ( "png" );
     dialog.setAcceptMode ( QFileDialog::AcceptSave );
@@ -406,9 +418,9 @@ void GLWidget::saveImage() {
       if ( dialog.selectedFiles().size() > 0 ) {
         QString filename=dialog.selectedFiles().at ( 0 );
         if ( temp.save ( filename.toStdString() ) ) {
-          QMessageBox::information ( this, "Success","PNG was saved successfully." );
+          QMessageBox::information ( this, tr("Success"), tr("PNG was saved successfully.") );
         } else {
-          QMessageBox::warning ( this, "Error","Unknown error while saving PNG." );
+          QMessageBox::warning ( this, tr("Error"), tr("Unknown error while saving PNG.") );
         }
       }
     }
