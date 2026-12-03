@@ -20,6 +20,8 @@
 //========================================================================
 
 #include "mainwindow.h"
+#include "language_manager.h"
+#include <QCoreApplication>
 
 MainWindow::MainWindow(bool start_capture, bool enforce_affinity, int num_cameras)
 {
@@ -28,7 +30,11 @@ MainWindow::MainWindow(bool start_capture, bool enforce_affinity, int num_camera
   if (enforce_affinity) affinity=new AffinityManager();
   //opt=new GetOpt();
   settings=0;
+  language_menu = nullptr;
+  action_lang_en = nullptr;
+  action_lang_zh = nullptr;
   setupUi((QMainWindow *)this);
+  setupLanguageMenu();
 
   tree_view=new VarTreeView();
   tmodel=new VarTreeModel();
@@ -105,7 +111,10 @@ MainWindow::MainWindow(bool start_capture, bool enforce_affinity, int num_camera
               right_tab=new QTabWidget();
               right_tab->setTabPosition(QTabWidget::East);
             }
-            right_tab->addTab(tmp_control,QString::fromStdString(p->getName()));
+            int tab_idx = right_tab->addTab(
+                tmp_control,
+                QCoreApplication::translate("PluginName", p->getName().c_str()));
+            plugin_tabs_.push_back({right_tab, tab_idx, p->getName()});
           }
         }
 
@@ -114,7 +123,12 @@ MainWindow::MainWindow(bool start_capture, bool enforce_affinity, int num_camera
         //this is a local plugin relating only to a single thread
         //add it to the context.
         QWidget * tmp_control = p->getControlWidget();
-        if (tmp_control!=0) stack_control_tab->addTab(tmp_control,QString::fromStdString(p->getName()));
+        if (tmp_control!=0) {
+          int tab_idx = stack_control_tab->addTab(
+              tmp_control,
+              QCoreApplication::translate("PluginName", p->getName().c_str()));
+          plugin_tabs_.push_back({stack_control_tab, tab_idx, p->getName()});
+        }
 
         QWidget * tmp_vis = p->getVisualizationWidget();
         if (tmp_vis!=0) stack_vis_splitter->addWidget(tmp_vis);
@@ -176,6 +190,61 @@ MainWindow::MainWindow(bool start_capture, bool enforce_affinity, int num_camera
   // by a mutex when the signal is triggered
   connect(save_settings_trigger, SIGNAL(signalTriggered()),
           this, SLOT(slotSaveSettings()), Qt::QueuedConnection);
+
+  retranslateCustomUi();
+}
+
+void MainWindow::setupLanguageMenu() {
+  language_menu = menuBar()->addMenu(QString());
+
+  QActionGroup * lang_group = new QActionGroup(this);
+  lang_group->setExclusive(true);
+
+  action_lang_en = new QAction(QStringLiteral("English"), this);
+  action_lang_en->setCheckable(true);
+
+  action_lang_zh = new QAction(QString::fromUtf8("简体中文"), this);
+  action_lang_zh->setCheckable(true);
+
+  lang_group->addAction(action_lang_en);
+  lang_group->addAction(action_lang_zh);
+  language_menu->addAction(action_lang_en);
+  language_menu->addAction(action_lang_zh);
+
+  const Language current = LanguageManager::instance().currentLanguage();
+  action_lang_en->setChecked(current == Language::English);
+  action_lang_zh->setChecked(current == Language::ChineseSimplified);
+
+  connect(action_lang_en, &QAction::triggered, this, []() {
+    LanguageManager::instance().setLanguage(Language::English, true);
+  });
+  connect(action_lang_zh, &QAction::triggered, this, []() {
+    LanguageManager::instance().setLanguage(Language::ChineseSimplified, true);
+  });
+  connect(&LanguageManager::instance(), &LanguageManager::languageChanged,
+          this, [this](Language lang) {
+            action_lang_en->setChecked(lang == Language::English);
+            action_lang_zh->setChecked(lang == Language::ChineseSimplified);
+          });
+}
+
+void MainWindow::retranslateCustomUi() {
+  if (language_menu) {
+    language_menu->setTitle(tr("Language"));
+  }
+  for (const auto &entry : plugin_tabs_) {
+    entry.tabs->setTabText(
+        entry.index,
+        QCoreApplication::translate("PluginName", entry.plugin_name.c_str()));
+  }
+}
+
+void MainWindow::changeEvent(QEvent * event) {
+  QMainWindow::changeEvent(event);
+  if (event->type() == QEvent::LanguageChange) {
+    Ui_MainWindow::retranslateUi(this);
+    retranslateCustomUi();
+  }
 }
 
 void MainWindow::timerEvent( QTimerEvent * e) {

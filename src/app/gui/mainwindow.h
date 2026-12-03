@@ -35,7 +35,13 @@
 #include "gui/VarTreeView.h"
 #include "glLUTwidget.h"
 #include "lutwidget.h"
+#include <QAction>
+#include <QActionGroup>
+#include <QEvent>
+#include <QMenu>
 #include <QStringList>
+#include <string>
+#include <vector>
 #include "VarXML.h"
 #include "stacks.h"
 #include "qgetopt.h"
@@ -68,6 +74,10 @@ public:
 
   MultiVisionStack * multi_stack;
 
+  QMenu * language_menu;
+  QAction * action_lang_en;
+  QAction * action_lang_zh;
+
   MainWindow(bool start_capture, bool enforce_affinity, int num_cameras);
   virtual ~MainWindow();
   void init();
@@ -75,8 +85,22 @@ public:
   virtual void closeEvent(QCloseEvent * event );
   virtual void timerEvent(QTimerEvent * e);
 
+protected:
+  void changeEvent(QEvent * event) override;
+
 public slots:
   void slotSaveSettings();
+
+private:
+  struct PluginTabEntry {
+    QTabWidget * tabs;
+    int index;
+    std::string plugin_name;
+  };
+  std::vector<PluginTabEntry> plugin_tabs_;
+
+  void setupLanguageMenu();
+  void retranslateCustomUi();
 };
 
 

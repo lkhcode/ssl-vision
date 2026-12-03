@@ -20,10 +20,12 @@
 //========================================================================
 
 #include <QApplication>
+#include <QCoreApplication>
 #include <QDir>
 #include <QString>
 #include <QTimer>
 #include <atomic>
+#include "language_manager.h"
 #include "mainwindow.h"
 #include <signal.h>
 #include <stdio.h>
@@ -50,7 +52,10 @@ void printPathWarning() {
 
   std::cout << std::endl << warningMsg << std::endl;
   QMessageBox msgBox;
-  msgBox.setText(QString::fromUtf8(warningMsg));
+  msgBox.setText(QCoreApplication::translate(
+      "MainWindow",
+      "[WARNING] You are running vision from a non-standard directory.\n"
+      "Please launch vision from the root of the repository so it can find its configuration and assets.\n"));
   msgBox.exec();
 }
 
@@ -73,11 +78,13 @@ int main(int argc, char *argv[])
   bool start=false;
   bool enforce_affinity=false;
   QString camera_count;
+  QString lang_opt;
   int ecode=0;
   opts.addSwitch("help",&help);
   opts.addShortOptSwitch( 'a',QString("Enforce Processor Affinity"),&enforce_affinity, false);
   opts.addShortOptSwitch( 's',QString("Start Capturing Immediately"),&start, false);
   opts.addOptionalOption( 'c',QString("Camera Count"),&camera_count, QString("4"));
+  opts.addOptionalOption("lang", &lang_opt, QString(""));
   if (!opts.parse()) {
     fprintf(stderr,"Invalid command line parameters!\n");
     help=true;
@@ -94,12 +101,15 @@ int main(int argc, char *argv[])
 
   if (help) {
     printf("SSL-Vision command line options:\n");
-    printf(" -s        Start capture immediately\n");
-    printf(" -a        Set Processor Affinity\n");
-    printf(" -c <n>    Set Number of Cameras\n");
-    printf(" --help    Show this help\n");
+    printf(" -s                 Start capture immediately\n");
+    printf(" -a                 Set Processor Affinity\n");
+    printf(" -c <n>             Set Number of Cameras\n");
+    printf(" --lang <en|zh_CN>  Set UI language (en, zh_CN)\n");
+    printf(" --help             Show this help\n");
     exit(ecode);
   }
+
+  LanguageManager::instance().initialize(lang_opt);
 
   printPathWarning();
 
