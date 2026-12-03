@@ -21,6 +21,7 @@
 
 #include <QVector>
 #include <QtGui>
+#include <QtGui/qopengl.h>
 #include <GL/glu.h>
 #include <math.h>
 #include <stdio.h>
@@ -80,10 +81,10 @@ public:
   
 private:
   static const char* getPrimitiveType(GLenum type);
-  static void tessBeginCB(GLenum which);
-  static void tessEndCB();
-  static void tessVertexCB(const GLvoid *data);
-  static void tessErrorCB(GLenum errorCode);
+  static void QOPENGLF_APIENTRY tessBeginCB(GLenum which);
+  static void QOPENGLF_APIENTRY tessEndCB();
+  static void QOPENGLF_APIENTRY tessVertexCB(const GLvoid *data);
+  static void QOPENGLF_APIENTRY tessErrorCB(GLenum errorCode);
   static const double FontRenderSize;
 };
 

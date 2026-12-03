@@ -2,7 +2,6 @@
 #define SSL_VISION_TIMESYNC_H
 
 #include <deque>
-#include <sys/time.h>
 #include <iostream>
 #include <cmath>
 #include <cstdint>

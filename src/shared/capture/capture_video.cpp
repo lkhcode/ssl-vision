@@ -22,15 +22,27 @@
 #include "capture_video.h"
 
 #include <opencv2/imgproc.hpp>
+#include "timer.h"
 
-CaptureVideo::CaptureVideo(VarList* settings) : CaptureInterface(settings) {
-  settings->addChild(v_cap_file = new VarString("file", ""));
+CaptureVideo::CaptureVideo(VarList* settings, std::optional<int> cameraIndex) : CaptureInterface(settings) {
+  if (cameraIndex) {
+    settings->addChild(v_camera_index = new VarInt("camera index", *cameraIndex, 0));
+  } else {
+    settings->addChild(v_cap_file = new VarString("file", ""));
+  }
   settings->addChild(v_cap_upscale = new VarBool("upscale", false));
 }
 
+CaptureVideo::~CaptureVideo() {
+  img.clear();
+}
 
 RawImage CaptureVideo::getFrame() {
   if(!capture.read(frame)) {
+    if (v_camera_index) {
+      SleepSeconds(0.005);
+      return RawImage();
+    }
     std::cout << "End of video stream reached" << std::endl;
     return img;
   }
@@ -52,7 +64,10 @@ RawImage CaptureVideo::getFrame() {
     cvtColor(frame, dstImg, cv::COLOR_BGR2RGB);
   }
 
-  timestamp += 1.0/capture.get(cv::CAP_PROP_FPS);
+  if (!v_camera_index) {
+    const double fps = capture.get(cv::CAP_PROP_FPS);
+    if (fps > 0) timestamp += 1.0 / fps;
+  }
   img.setTimeCam(timestamp);
 
   return img;
@@ -66,8 +81,11 @@ void CaptureVideo::releaseFrame() {
 bool CaptureVideo::startCapture() {
   timestamp = 0.0;
   frame = cv::Mat();
-  capture = cv::VideoCapture(v_cap_file->getString());
-  is_capturing = capture.isOpened();
+  if (v_camera_index) {
+    is_capturing = capture.open(v_camera_index->getInt());
+  } else {
+    is_capturing = capture.open(v_cap_file->getString());
+  }
   return is_capturing;
 }
 
@@ -83,6 +101,10 @@ bool CaptureVideo::isCapturing() {
   return is_capturing;
 }
 
+bool CaptureVideo::copyAndConvertFrame(const RawImage &src, RawImage &target) {
+  return src.getData() && CaptureInterface::copyAndConvertFrame(src, target);
+}
+
 string CaptureVideo::getCaptureMethodName() const {
-  return "Video";
+  return v_camera_index ? "Webcam" : "Video";
 }

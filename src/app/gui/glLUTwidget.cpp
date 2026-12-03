@@ -94,8 +94,9 @@ void GLLUTWidget::editClearAll() {
 
 bool GLLUTWidget::glPixel2OrthoCoordinates(QMouseEvent * event, float & x, float & y)
 {
-  double winX=(double)event->x();
-  double winY=(double)vpH-event->y();
+  if (width() <= 0 || height() <= 0) return false;
+  const double winX = event->localPos().x() * vpW / width();
+  const double winY = vpH - event->localPos().y() * vpH / height();
 
   GLdouble objx;
   GLdouble objy;

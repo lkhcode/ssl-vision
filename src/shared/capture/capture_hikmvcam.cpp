@@ -19,25 +19,16 @@
 */
 //========================================================================
 #include "capture_hikmvcam.h"
-#include <sys/time.h>
+#include "timer.h"
 #include <opencv2/opencv.hpp>
 
 CaptureHikMvCam::CaptureHikMvCam(VarList * _settings, int default_camera_id, QObject * parent) : QObject(parent), CaptureInterface(_settings),m_pcMyCamera(nullptr){
     cam_id = (unsigned int) default_camera_id;
     is_capturing = false;
-    mutex.lock();
     settings->addChild(capture_settings = new VarList("Capture Settings"));
     settings->addChild(camera_params = new VarList("Camera Parameters"));
     //=======================CAPTURE SETTINGS==========================
     v_capture_device = new VarInt("Camera ID", cam_id, 0, 100);
-    {
-        // ch:枚举子网内所有设备 | en:Enumerate all devices within subnet
-        int nRet = CMvCamera::EnumDevices(MV_GIGE_DEVICE | MV_USB_DEVICE, &m_stDevList);
-        if (MV_OK != nRet){
-            fprintf(stderr, "EnumDevices fail! nRet [%x]\n", nRet);
-            return;
-        }
-    }
     capture_settings->addChild(v_capture_device);
     v_expose_auto = new VarStringEnum("Auto Exposure", toString(AutoEnum::manual_));
     v_expose_auto->addItem(toString(AutoEnum::manual_));
@@ -60,10 +51,9 @@ CaptureHikMvCam::CaptureHikMvCam(VarList * _settings, int default_camera_id, QOb
     camera_params->addChild(v_frame_rate);
     camera_params->addChild(v_pixel_format);
     mvcConnect(camera_params);
-    mutex.unlock();
 }
 CaptureHikMvCam::~CaptureHikMvCam(){
-    // stopCapture();
+    stopCapture();
     capture_settings->deleteAllChildren();
     camera_params->deleteAllChildren();
 }
@@ -89,20 +79,19 @@ void CaptureHikMvCam::readParameterValues(VarList * item)
 {
     if(item != camera_params || m_pcMyCamera == nullptr)
         return;
-    double t_expose,t_gain;
     MVCC_FLOATVALUE stFloatValue;
     memset(&stFloatValue, 0, sizeof(MVCC_FLOATVALUE));
     int nRet = m_pcMyCamera->GetFloatValue("ExposureTime", &stFloatValue);
     if (MV_OK != nRet){
         fprintf(stderr, "Get ExposureTime fail! nRet [%x]\n", nRet);
     }else{
-        t_expose = stFloatValue.fCurValue;
+        v_exposure->setDouble(stFloatValue.fCurValue);
     }
     nRet = m_pcMyCamera->GetFloatValue("Gain", &stFloatValue);
     if (MV_OK != nRet){
         fprintf(stderr, "Get Gain fail! nRet [%x]\n", nRet);
     }else{
-        t_gain = stFloatValue.fCurValue;
+        v_gain->setDouble(stFloatValue.fCurValue);
     }
     int pixelFormatValue = SupportPixelFormat::UNKNWON;
     MVCC_ENUMVALUE stEnumPixelFormatValue = { 0 };
@@ -113,8 +102,6 @@ void CaptureHikMvCam::readParameterValues(VarList * item)
         pixelFormatValue = stEnumPixelFormatValue.nCurValue;
     }
     mutex.lock();
-    v_exposure->setDouble(t_expose);
-    v_gain->setDouble(t_gain);
     v_pixel_format->setString(PixelFormatToString(pixelFormatValue));
     mutex.unlock();
 }
@@ -156,10 +143,29 @@ string CaptureHikMvCam::getCaptureMethodName() const {
     return "HikMvCam";
 }
 bool CaptureHikMvCam::startCapture(){ 
-    std::cout << "start capture" << std::endl;
+    if (is_capturing) return true;
+#ifdef _WIN32
+    struct SDK {
+        const int status = MV_CC_Initialize();
+        ~SDK() {
+            if (status == MV_OK) MV_CC_Finalize();
+        }
+    };
+    static const SDK sdk;
+    if (sdk.status != MV_OK) {
+        fprintf(stderr, "Hikrobot MVS initialization failed: [%x]\n", sdk.status);
+        return false;
+    }
+#endif
+    m_stDevList = {};
+    const int enumStatus = CMvCamera::EnumDevices(MV_GIGE_DEVICE | MV_USB_DEVICE, &m_stDevList);
+    if (enumStatus != MV_OK) {
+        fprintf(stderr, "Hikrobot camera enumeration failed: [%x]\n", enumStatus);
+        return false;
+    }
     cam_id = v_capture_device->getInt();
-    if ((cam_id < 0) || (cam_id > m_stDevList.nDeviceNum)){
-        fprintf(stderr, "Index out of range!\n");
+    if (cam_id >= m_stDevList.nDeviceNum) {
+        fprintf(stderr, "Hikrobot camera %u unavailable (devices: %u)\n", cam_id, m_stDevList.nDeviceNum);
         return false;
     }
     if(nullptr == m_stDevList.pDeviceInfo[cam_id]){
@@ -187,10 +193,10 @@ bool CaptureHikMvCam::startCapture(){
         if (nRet == MV_OK){
             nRet = m_pcMyCamera->SetIntValue("GevSCPSPacketSize",nPacketSize);
             if(nRet != MV_OK){
-                fprintf(stderr,"Warning: Set Packet Size fail!", nRet);
+                fprintf(stderr,"Warning: Set Packet Size failed [%x]\n", nRet);
             }
         }else{
-            fprintf(stderr,"Warning: Get Packet Size fail!", nRet);
+            fprintf(stderr,"Warning: Get Packet Size failed [%x]\n", nRet);
         }
     }
     m_pcMyCamera->SetEnumValue("AcquisitionMode", MV_ACQ_MODE_CONTINUOUS);
@@ -201,6 +207,7 @@ bool CaptureHikMvCam::startCapture(){
     nRet = m_pcMyCamera->StartGrabbing();
     if (MV_OK != nRet){
         fprintf(stderr, "Start Grabbing fail! nRet [%x]\n", nRet);
+        stopCapture();
         return false;
     }
     is_capturing = true;
@@ -210,44 +217,41 @@ bool CaptureHikMvCam::startCapture(){
 bool CaptureHikMvCam::stopCapture(){
     if(m_pcMyCamera == nullptr)
         return false;
-    if(isCapturing()){
-        int nRet = m_pcMyCamera->StopGrabbing();
-        if (MV_OK != nRet){
-            fprintf(stderr, "Stop Grabbing fail! nRet [%x]\n", nRet);
-            return false;
-        }
-        is_capturing = false;
-        m_pcMyCamera->Close();
-        delete m_pcMyCamera;
-        m_pcMyCamera = NULL;
-    }
-    return true;
+    releaseFrame();
+    const int stopStatus = is_capturing ? m_pcMyCamera->StopGrabbing() : MV_OK;
+    const int closeStatus = m_pcMyCamera->Close();
+    is_capturing = false;
+    delete m_pcMyCamera;
+    m_pcMyCamera = nullptr;
+    return stopStatus == MV_OK && closeStatus == MV_OK;
 }
 RawImage CaptureHikMvCam::getFrame(){
     RawImage result;
+    if (!is_capturing) return result;
     int nRet = m_pcMyCamera->GetImageBuffer(&m_stFrame, 1000);
     if (MV_OK == nRet){
-        int pixelSize = m_stFrame.stFrameInfo.nFrameLen/(m_stFrame.stFrameInfo.nWidth*m_stFrame.stFrameInfo.nHeight);
-        if(pixelSize != 1){
-            std::cout << "PixelType current not support -  pixelSize [" << pixelSize << "]" << std::endl;
-            std::cout << "Got Frame PixelFormat[" << m_stFrame.stFrameInfo.enPixelType << "], PixelSize  " << pixelSize << std::endl;
+        const auto &info = m_stFrame.stFrameInfo;
+        if (!m_stFrame.pBufAddr || info.nWidth == 0 || info.nHeight == 0 ||
+            info.enPixelType != PixelType_Gvsp_BayerRG8 ||
+            info.nFrameLen < static_cast<size_t>(info.nWidth) * info.nHeight) {
+            fprintf(stderr, "Unsupported Hikrobot frame format [%x]\n", info.enPixelType);
+            releaseFrame();
             return result;
         }
         result.setColorFormat(COLOR_RAW8);
         result.setWidth(m_stFrame.stFrameInfo.nWidth);
         result.setHeight(m_stFrame.stFrameInfo.nHeight);
         result.setData(m_stFrame.pBufAddr);
-        timeval tv{};
-        gettimeofday(&tv, nullptr);
-        result.setTime((double)tv.tv_sec + (double)tv.tv_usec * (1.0E-6));
+        result.setTime(GetTimeSec());
     }else{
         std::cout << "Get One Frame fail! nRet [" << nRet << "]" << std::endl;
     }
     return result;
 }
 void CaptureHikMvCam::releaseFrame(){
-    if(NULL != m_stFrame.pBufAddr){
+    if (m_pcMyCamera && m_stFrame.pBufAddr) {
         m_pcMyCamera->FreeImageBuffer(&m_stFrame);
+        m_stFrame = {};
     }
 }
 bool CaptureHikMvCam::resetBus(){

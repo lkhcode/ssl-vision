@@ -150,7 +150,7 @@ class LUT3D : public QObject {
         if(color_index == -1) {
             memcpy(LUT, pDataLUT, sizeof(lut_mask_t)*LUT_SIZE);
         } else {
-            for(uint i=0;i<LUT_SIZE;i++) {
+            for(std::size_t i=0;i<LUT_SIZE;i++) {
                 if(pDataLUT[i] == color_index) LUT[i] = pDataLUT[i];
                 else if(LUT[i] == color_index) LUT[i] = 0;
             }

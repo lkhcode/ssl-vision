@@ -21,7 +21,7 @@
 
 #ifndef GLOBJECT_H
 #define GLOBJECT_H
-#include "GL/gl.h"
+#include <QtGui/qopengl.h>
 #include "geometry.h"
 
 /*!

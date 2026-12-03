@@ -20,70 +20,52 @@
 //========================================================================
 
 #include <QApplication>
+#include <QDir>
 #include <QString>
+#include <QTimer>
+#include <atomic>
 #include "mainwindow.h"
 #include <signal.h>
 #include <stdio.h>
 #include <iostream>
-#include <unistd.h>
 #include "qgetopt.h"
 
-MainWindow* mainWinPtr = NULL;
+static std::atomic<bool> stopRequested{false};
+static_assert(std::atomic<bool>::is_always_lock_free);
 
 // Signal handler for breaks (Ctrl-C)
-void HandleStop(int i) {
-  if (mainWinPtr != NULL) {
-    printf("\nExiting.\n");
-    fflush(stdout);
-    mainWinPtr->Quit();
-  }
+void HandleStop(int) {
+  stopRequested.store(true, std::memory_order_relaxed);
 }
 
 // Print a path warning if the running directory is NOT one level above the binary directory
 void printPathWarning() {
-  char cwd[PATH_MAX];
-  char* result = getcwd(cwd, PATH_MAX);
-  if (!result) {
-    // We failed getting the cwd, abort
-    return;
-  }
+  const QDir expectedBin(QDir::current().filePath("bin"));
+  QDir executableDir(QCoreApplication::applicationDirPath());
+  if (executableDir == expectedBin) return;
+  // Multi-configuration generators place the executable in bin/<config>.
+  if (executableDir.cdUp() && executableDir == expectedBin) return;
+  const char *warningMsg = "[WARNING] You are running vision from a non-standard directory.\n"
+    "Please launch vision from the root of the repository so it can find its configuration and assets.\n";
 
-  std::string currentWorkingDir = cwd;
-
-  char binaryPathRaw[PATH_MAX];
-  int count = readlink("/proc/self/exe", binaryPathRaw, PATH_MAX);
-
-  if (count == -1) {
-    // We failed getting the binary path, quit
-    return;
-  }
-  std::string binaryPath = std::string(binaryPathRaw, count);
-
-  // Get the offset to check
-  unsigned int offset = currentWorkingDir.size();
-  if (offset == 0 || offset >= binaryPath.size()){
-    return;
-  }
-
-  if (binaryPath.substr(offset, string::npos) != "/bin/vision") {
-    std::string warningMsg = "[WARNING] You are running vision from a non-standard directory.\n"
-      "Please run ssl-vision from the root of the git repo unless you know what you are doing.\n"
-      "(run with: ./bin/vision)\n";
-
-    std::cout << std::endl << warningMsg << std::endl;
-
-    // display a message box
-    QMessageBox msgBox;
-    msgBox.setText(QString::fromUtf8(warningMsg.c_str()));
-    msgBox.exec();
-  }
+  std::cout << std::endl << warningMsg << std::endl;
+  QMessageBox msgBox;
+  msgBox.setText(QString::fromUtf8(warningMsg));
+  msgBox.exec();
 }
 
 int main(int argc, char *argv[])
 {
   signal(SIGINT,HandleStop);
-  // ssl-vision does not currently support High Dpi scaling in the LUT widget. Disabling it completely for now.
-  QApplication::setAttribute( Qt::AA_DisableHighDpiScaling );
+#ifdef _WIN32
+  QApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+  QApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
+#endif
+  QApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
+#else
+  QApplication::setAttribute(Qt::AA_DisableHighDpiScaling);
+#endif
   QApplication app(argc, argv);
 
   GetOpt opts(argc, argv);
@@ -122,9 +104,14 @@ int main(int argc, char *argv[])
   printPathWarning();
 
   MainWindow mainWin(start, enforce_affinity, num_cameras);
-  mainWinPtr = &mainWin;
   mainWin.show();
   mainWin.init();
+
+  QTimer stopTimer;
+  QObject::connect(&stopTimer, &QTimer::timeout, &mainWin, [&mainWin] {
+    if (stopRequested.load(std::memory_order_relaxed)) mainWin.Quit();
+  });
+  stopTimer.start(100);
 
   int retval = app.exec();
 

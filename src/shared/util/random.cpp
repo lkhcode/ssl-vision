@@ -71,11 +71,15 @@
 
 #include <cstdlib>
 #include <stdio.h>
+#ifdef _WIN32
+#include <random>
+#else
 #include <sys/types.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <fcntl.h>
 #include <unistd.h>
+#endif
 #include <math.h>
 
 #include "random.h"
@@ -90,6 +94,11 @@ using std::size_t;
 
 void Random::randomize()
 {
+#ifdef _WIN32
+  std::random_device entropy;
+  uint32_t key[2] = {entropy(), entropy()};
+  seed(key, 2);
+#else
   timeval tv;
   uint32_t a[2];
   int fd;
@@ -105,16 +114,12 @@ void Random::randomize()
 
     left = 1;
   }else{
-    #if WIN32
-    //FIXME.
-    seed(43);
-    #else
     gettimeofday(&tv,NULL);
     a[0] = tv.tv_sec;
     a[1] = tv.tv_usec;
     seed(a,2);
-    #endif
   }
+#endif
 }
 
 void Random::seed(uint32_t s)

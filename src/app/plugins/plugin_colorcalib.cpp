@@ -180,7 +180,7 @@ void PluginColorCalibration::copyLUT() {
         else {
             //truncate/clear former list
             v_lut_sources->setSize(0);
-            for (uint iCam=0; iCam<vectRelatives.size(); iCam++) {
+            for (std::size_t iCam=0; iCam<vectRelatives.size(); iCam++) {
                 VarString *pCamera = reinterpret_cast<VarString*>(vectRelatives[iCam]->getParent()->getParent());
                 if (pCamera != pSelf)
                     v_lut_sources->addItem(pCamera->getName());

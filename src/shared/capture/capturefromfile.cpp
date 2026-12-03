@@ -20,14 +20,15 @@
 */
 //========================================================================
 
-#include <sys/time.h>
+#include <QDir>
 #include <cctype>
 #include "capturefromfile.h"
 #include "image_io.h"
 #include "conversions.h"
 #include <sstream>
 #include <fstream>
-#include <opencv2/opencv.hpp>
+#include <opencv2/imgcodecs.hpp>
+#include <opencv2/imgproc.hpp>
 
 
 CaptureFromFile::CaptureFromFile(VarList * _settings, int default_camera_id, QObject * parent) : QObject(parent), CaptureInterface(_settings)
@@ -39,7 +40,12 @@ CaptureFromFile::CaptureFromFile(VarList * _settings, int default_camera_id, QOb
   settings->addChild(capture_settings = new VarList("Capture Settings"));
 
   //=======================CONVERSION SETTINGS=======================
-  conversion_settings->addChild(v_colorout=new VarStringEnum("convert to mode",Colors::colorFormatToString(COLOR_YUV422_UYVY)));
+#ifdef NO_DC1394_CONVERSIONS
+  const ColorFormat defaultOutput = COLOR_RGB8;
+#else
+  const ColorFormat defaultOutput = COLOR_YUV422_UYVY;
+#endif
+  conversion_settings->addChild(v_colorout=new VarStringEnum("convert to mode",Colors::colorFormatToString(defaultOutput)));
   v_colorout->addItem(Colors::colorFormatToString(COLOR_RGB8));
   v_colorout->addItem(Colors::colorFormatToString(COLOR_YUV422_UYVY));
   v_colorout->addItem(Colors::colorFormatToString(COLOR_RAW8));
@@ -83,26 +89,22 @@ bool CaptureFromFile::startCapture()
   if(images.size() == 0)
   {
     // Acquire a list of file names
-    DIR *dp;
-    struct dirent *dirp;
-    if((v_cap_dir->getString() == "") || ((dp  = opendir(v_cap_dir->getString().c_str())) == 0))
+    const QDir dir(QString::fromStdString(v_cap_dir->getString()));
+    if (v_cap_dir->getString().empty() || !dir.exists() || !dir.isReadable())
     {
       fprintf(stderr,"Failed to open directory %s \n", v_cap_dir->getString().c_str());
       mutex.unlock();
       is_capturing=false;
       return false;
     }
-    while ((dirp = readdir(dp)))
+    for (const QFileInfo &entry : dir.entryInfoList(QDir::Files | QDir::Hidden))
     {
-      if (strcmp(dirp->d_name,".") != 0 && strcmp(dirp->d_name,"..") != 0)
-      {
-        if(isImageFileName(std::string(dirp->d_name)))
-          imgs_to_load.push_back(v_cap_dir->getString() + "/" + std::string(dirp->d_name));
-        else
-          fprintf(stderr,"Not a valid image file: %s \n", dirp->d_name);
-      }
+      const auto name = entry.fileName().toStdString();
+      if (isImageFileName(name))
+        imgs_to_load.push_back(entry.filePath().toStdString());
+      else
+        fprintf(stderr,"Not a valid image file: %s \n", name.c_str());
     }
-    closedir(dp);
     if(imgs_to_load.size() == 0)
     {
       mutex.unlock();
@@ -146,6 +148,10 @@ bool CaptureFromFile::startCapture()
       {
         // read image to default OpenCV image format (BGR8)
         cv::Mat srcImg = imread(currentImage, cv::IMREAD_COLOR);
+        if (srcImg.empty()) {
+          fprintf(stderr, "Could not read file: %s\n", currentImage.c_str());
+          continue;
+        }
         RawImage img;
         img.allocate(ColorFormat::COLOR_RGB8, srcImg.cols, srcImg.rows);
         cv::Mat dstImg(img.getHeight(), img.getWidth(), CV_8UC3, img.getData());
@@ -157,10 +163,10 @@ bool CaptureFromFile::startCapture()
     }
     currentImageIndex = 0;
   }
-  is_capturing=true;
-
+  is_capturing = !images.empty();
+  const bool started = is_capturing;
   mutex.unlock();
-  return true;
+  return started;
 }
 
 std::string CaptureFromFile::getFileExtension(const std::string &fileName)
@@ -193,12 +199,16 @@ bool CaptureFromFile::isImageFileName(const std::string& fileName)
 
 bool CaptureFromFile::copyAndConvertFrame(const RawImage & src, RawImage & target)
 {
-  mutex.lock();
+  QMutexLocker lock(&mutex);
 
   ColorFormat output_fmt = Colors::stringToColorFormat(v_colorout->getSelection().c_str());
   ColorFormat src_fmt = src.getColorFormat();
+  const int width = src.getWidth();
+  const int height = src.getHeight();
+  if (!src.getData() || ((output_fmt == COLOR_YUV422_UYVY || src_fmt == COLOR_YUV422_UYVY) && width % 2 != 0))
+    return false;
 
-  target.ensure_allocation(output_fmt, src.getWidth(), src.getHeight());
+  target.ensure_allocation(output_fmt, width, height);
   target.setTime(src.getTime());
   target.setTimeCam ( src.getTimeCam() );
   if (output_fmt == src_fmt)
@@ -211,38 +221,29 @@ bool CaptureFromFile::copyAndConvertFrame(const RawImage & src, RawImage & targe
       cv::Mat dstMat(target.getHeight(), target.getWidth(), CV_8UC3, target.getData());
       cvtColor(srcMat, dstMat, cv::COLOR_BayerRG2BGR);
   }
-#ifndef NO_DC1394_CONVERSIONS
   else if(src_fmt == COLOR_RAW8 && output_fmt == COLOR_YUV422_UYVY)
   {
     // note: this an inefficient double conversion and should only be used for testing!
-    cv::Mat srcMat(src.getHeight(), src.getWidth(), CV_8UC1, src.getData());
-    cv::Mat dstMat(target.getHeight(), target.getWidth(), CV_8UC3);
+    cv::Mat srcMat(height, width, CV_8UC1, src.getData());
+    cv::Mat dstMat(height, width, CV_8UC3);
     cvtColor(srcMat, dstMat, cv::COLOR_BayerRG2BGR);
-    dc1394_convert_to_YUV422(dstMat.data, target.getData(), src.getWidth(), src.getHeight(),
-                             DC1394_BYTE_ORDER_UYVY, DC1394_COLOR_CODING_RGB8, 8);
+    Conversions::rgb2uyvy(dstMat.data, target.getData(), width, height);
   }
   else if (src_fmt == COLOR_RGB8 && output_fmt == COLOR_YUV422_UYVY)
   {
-    if (src.getData() != 0)
-      dc1394_convert_to_YUV422(src.getData(), target.getData(), src.getWidth(), src.getHeight(),
-                               DC1394_BYTE_ORDER_UYVY, DC1394_COLOR_CODING_RGB8, 8);
+    Conversions::rgb2uyvy(src.getData(), target.getData(), width, height);
   }
   else if (src_fmt == COLOR_YUV422_UYVY && output_fmt == COLOR_RGB8)
   {
-    if (src.getData() != 0)
-      dc1394_convert_to_RGB8(src.getData(),target.getData(), src.getWidth(), src.getHeight(),
-                             DC1394_BYTE_ORDER_UYVY, DC1394_COLOR_CODING_YUV422, 8);
+    Conversions::uyvy2rgb(src.getData(), target.getData(), width, height);
   }
-#endif
   else
   {
     fprintf(stderr,"Cannot copy and convert frame...unknown conversion selected from: %s to %s\n",
             Colors::colorFormatToString(src_fmt).c_str(),
             Colors::colorFormatToString(output_fmt).c_str());
-    mutex.unlock();
     return false;
   }
-  mutex.unlock();
   return true;
 }
 

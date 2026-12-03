@@ -20,6 +20,8 @@
 //========================================================================
 
 #include "gltext.h"
+#include <array>
+#include <vector>
 
 const bool GLText::debugTesselation = false;
 const double GLText::FontRenderSize = 1000.0;
@@ -218,7 +220,7 @@ void GLText::initializeGlyph(char ch)
   glyph.width = (maxX - minX)/FontRenderSize;
   
   if(debugTesselation) printf("numVertices: %d\n",numVertices);
-  GLdouble vertices[numVertices][3];
+  std::vector<std::array<GLdouble, 3>> vertices(numVertices);
   int j=0;
   for(int i=0; i<polygons.size(); i++){
     for(int k=0; k<polygons[i].size(); k++){
@@ -230,10 +232,11 @@ void GLText::initializeGlyph(char ch)
   }
   
   GLUtesselator* tess = gluNewTess();
-  gluTessCallback(tess, GLU_TESS_BEGIN, (_GLUfuncptr) tessBeginCB);
-  gluTessCallback(tess, GLU_TESS_END, (_GLUfuncptr) tessEndCB);
-  gluTessCallback(tess, GLU_TESS_ERROR, (_GLUfuncptr) tessErrorCB);
-  gluTessCallback(tess, GLU_TESS_VERTEX, (_GLUfuncptr) tessVertexCB);
+  using TessCallback = void (QOPENGLF_APIENTRY *)();
+  gluTessCallback(tess, GLU_TESS_BEGIN, reinterpret_cast<TessCallback>(tessBeginCB));
+  gluTessCallback(tess, GLU_TESS_END, reinterpret_cast<TessCallback>(tessEndCB));
+  gluTessCallback(tess, GLU_TESS_ERROR, reinterpret_cast<TessCallback>(tessErrorCB));
+  gluTessCallback(tess, GLU_TESS_VERTEX, reinterpret_cast<TessCallback>(tessVertexCB));
   
   glMatrixMode(GL_MODELVIEW);
   glPushMatrix();
@@ -250,7 +253,7 @@ void GLText::initializeGlyph(char ch)
   for(int i=0; i<polygons.size(); i++){
     gluTessBeginContour(tess);
     for(int k=0; k<polygons[i].size(); k++){
-      gluTessVertex(tess, vertices[j], vertices[j]);
+      gluTessVertex(tess, vertices[j].data(), vertices[j].data());
       j++;
     }
     gluTessEndContour(tess);
@@ -301,26 +304,26 @@ const char* GLText::getPrimitiveType(GLenum type)
   return "UNKNOWN";
 }
 
-void GLText::tessBeginCB(GLenum which)
+void QOPENGLF_APIENTRY GLText::tessBeginCB(GLenum which)
 {
   glBegin(which);
   if(debugTesselation) printf("glBegin(%s);\n",getPrimitiveType(which));
 }
 
-void GLText::tessEndCB()
+void QOPENGLF_APIENTRY GLText::tessEndCB()
 {
   glEnd();
   if(debugTesselation) printf("glEnd();\n");
 }
 
-void GLText::tessVertexCB(const GLvoid *data)
+void QOPENGLF_APIENTRY GLText::tessVertexCB(const GLvoid *data)
 {
   const GLdouble *ptr = (const GLdouble*)data;
   if(debugTesselation) printf("glVertex3d(%f,%f,%f);\n",*ptr,*(ptr+1),*(ptr+2));
   glVertex3dv(ptr);
 }
 
-void GLText::tessErrorCB(GLenum errorCode)
+void QOPENGLF_APIENTRY GLText::tessErrorCB(GLenum errorCode)
 {
   const GLubyte *errorStr;
   errorStr = gluErrorString(errorCode);

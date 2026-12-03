@@ -10,6 +10,7 @@
 *=========================================================*/
 
 #include "capture_daheng.h"
+#include "timer.h"
 
 #include <iostream>
 #include <vector>
@@ -20,65 +21,31 @@
 #define ACQ_TRANSFER_SIZE (64 * 1024) // Size of data transfer block
 #define ACQ_TRANSFER_NUMBER_URB 64	  // Qty. of data transfer block
 
-bool DahengInitManager::is_registered = false;
-int DahengInitManager::register_count = 0;
-GX_STATUS DahengInitManager::emStatus = GX_STATUS_SUCCESS;
+namespace {
+std::mutex sdkMutex;
+unsigned int sdkUsers = 0;
 
-void DahengInitManager::register_capture()
-{
-	//std::cout << __FUNCTION__ << " starts..." << std::endl;
-	if (is_registered == false)
-	{
-		//Initialize libary
-		emStatus = GXInitLib();
-		emStatus = GXInitLib();
-		if (emStatus != GX_STATUS_SUCCESS)
-		{
-			printf("Daheng camera context initialization failed.\n");
-			return;
+bool acquireSdk() {
+	std::lock_guard<std::mutex> lock(sdkMutex);
+	if (sdkUsers == 0) {
+		const GX_STATUS status = GXInitLib();
+		if (status != GX_STATUS_SUCCESS) {
+			fprintf(stderr, "Daheng SDK initialization failed: %d\n", status);
+			return false;
 		}
-		printf("Daheng camera context initialization success.\n");
-		is_registered = true;
-		register_count++;
 	}
-	else
-	{
-		register_count++;
-	}
-	//std::cout << __FUNCTION__ << " end..." << std::endl;
+	++sdkUsers;
+	return true;
 }
 
-void DahengInitManager::unregister_capture()
-{
-	if (register_count == 0 && is_registered == true)
-	{
-		emStatus = GXCloseLib();
-		if (emStatus != GX_STATUS_SUCCESS)
-		{
-			printf("Daheng camera context close failed.\n");
-			return;
-		}
-		printf("Daheng camera context close success.\n");
-		is_registered = false;
-		register_count = 0;
-	}
-	else
-	{
-		if (is_registered == true)
-		{
-			register_count--;
-		}
-		else
-		{
-			register_count = 0;
-		}
-	}
+void releaseSdk() {
+	std::lock_guard<std::mutex> lock(sdkMutex);
+	if (--sdkUsers == 0) GXCloseLib();
+}
 }
 
-CaptureDaheng::CaptureDaheng(VarList *_settings, unsigned int _camera_id, QObject *_parent) : QObject(_parent), CaptureInterface(_settings), frame_buffers(nullptr)
-, cam_acquisition_buffer_num(0)
-, cam_frame_count(0)
-, cam_frame_num(0){
+CaptureDaheng::CaptureDaheng(VarList *_settings, unsigned int _camera_id, QObject *_parent)
+	: QObject(_parent), CaptureInterface(_settings) {
 	//std::cout << __FUNCTION__ << " starts..." << std::endl;
 	is_capturing = false;
 	// is_param_recoved = false;
@@ -87,9 +54,7 @@ CaptureDaheng::CaptureDaheng(VarList *_settings, unsigned int _camera_id, QObjec
 	color_filter = GX_COLOR_FILTER_NONE;
 	rgb_image_buf = NULL;
 	raw8_image_buf = NULL;
-	ignore_capture_failure = false;
 	//camera.PixelFormat.SetValue(Daheng_GigECamera::PixelFormat_YUV422Packed, true);
-	last_buf = NULL;
 
 	settings->addChild(vars = new VarList("Capture Settings"));
 	settings->removeFlags(VARTYPE_FLAG_HIDE_CHILDREN);
@@ -150,70 +115,43 @@ CaptureDaheng::CaptureDaheng(VarList *_settings, unsigned int _camera_id, QObjec
 
 CaptureDaheng::~CaptureDaheng()
 {
-	_freeImageBuf();
-	GXCloseDevice(camera);
-	DahengInitManager::unregister_capture();
+	stopCapture();
 	vars->deleteAllChildren();
 }
 
 bool CaptureDaheng::_buildCamera()
 {
-	//std::cout << __FUNCTION__ << " Starts.." << std::endl;
-	//Initialize libary
-	DahengInitManager::register_capture();
-	//Get device enumerated number
-	unsigned int device_nums;
-	DahengInitManager::emStatus = GXUpdateDeviceList(&device_nums, 1000);
-	printf("Enumerate device nums: %d\n", device_nums);
-	if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
-	{
-		DahengInitManager::unregister_capture();
-		printf("Enumerate device nums failed.\n");
+	if (!acquireSdk()) return false;
+	unsigned int deviceCount = 0;
+	const GX_STATUS status = GXUpdateDeviceList(&deviceCount, 1000);
+	if (status != GX_STATUS_SUCCESS || camera_id >= deviceCount) {
+		fprintf(stderr, "Daheng camera %u unavailable (devices: %u, status: %d)\n",
+			camera_id, deviceCount, status);
+		releaseSdk();
 		return false;
 	}
-	printf("Current camera id: %d\n", camera_id);
-	if (device_nums > camera_id)
-	{
-		DahengInitManager::emStatus = GXOpenDeviceByIndex(camera_id + 1, &camera); // Index starts from 1
-		if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
-		{
-			// delete camera;
-			DahengInitManager::unregister_capture();
-			//std::cout << __FUNCTION__ << " end..." << std::endl;
-			return false;
-		}
-		printf("Camera %d opened.\n", camera_id);
-		if (_setCamera())
-		{
-			_mallocImageBuf();
-		}
-		printf("Done!\n");
-		is_capturing = true;
-		//std::cout << __FUNCTION__ << " end..." << std::endl;
-		return true;
+	if (GXOpenDeviceByIndex(camera_id + 1, &camera) != GX_STATUS_SUCCESS) {
+		camera = nullptr;
+		releaseSdk();
+		return false;
 	}
-	//std::cout << __FUNCTION__ << " end..." << std::endl;
-
-	return false;
+	return _setCamera() && _getColorFilter() && _mallocImageBuf();
 }
 
 bool CaptureDaheng::_mallocImageBuf(){
+	GX_STATUS status;
 	int64_t i64PayloadSize = 0;
 	{
 		uint64_t ui64BufferNum = 0;
 		// Get device current payload size
-		DahengInitManager::emStatus = GXGetInt(camera, GX_INT_PAYLOAD_SIZE, &i64PayloadSize);
-		if (DahengInitManager::emStatus != GX_STATUS_SUCCESS){
+		status = GXGetInt(camera, GX_INT_PAYLOAD_SIZE, &i64PayloadSize);
+		if (status != GX_STATUS_SUCCESS){
 			printf("Get GX_INT_PAYLOAD_SIZE Failed!\n");
-			GXCloseDevice(camera);
-			DahengInitManager::unregister_capture();
 			return false;
 		}
 		// Set buffer quantity of acquisition queue
 		if (i64PayloadSize == 0){
 			printf("Set Buffer Number - Set acquisiton buffer number failed : Payload size is 0 !");
-			GXCloseDevice(camera);
-			DahengInitManager::unregister_capture();
 			return false;
 		}
 
@@ -226,19 +164,23 @@ bool CaptureDaheng::_mallocImageBuf(){
 		ui64BufferNum = (ui64BufferNum <= MIN_BUFFER_NUM) ? MIN_BUFFER_NUM : ui64BufferNum;
 		ui64BufferNum = (ui64BufferNum >= MAX_BUFFER_NUM) ? MAX_BUFFER_NUM : ui64BufferNum;
 
-		DahengInitManager::emStatus = GXSetAcqusitionBufferNumber(camera, ui64BufferNum);
-		if (DahengInitManager::emStatus != GX_STATUS_SUCCESS){
+		status = GXSetAcqusitionBufferNumber(camera, ui64BufferNum);
+		if (status != GX_STATUS_SUCCESS){
 			printf("GXSetAcqusitionBufferNumber failed\n");
 			return false;
 		}
 		// Transfer buffer number to acquisition thread class for using GXDQAllBufs
+#ifndef _WIN32
 		cam_acquisition_buffer_num = ui64BufferNum;
+#endif
 	}
 	// free before malloc
 	_freeImageBuf();
 	rgb_image_buf = new unsigned char[i64PayloadSize * 3];
 	raw8_image_buf = new unsigned char[i64PayloadSize];
+#ifndef _WIN32
 	frame_buffers = new PGX_FRAME_BUFFER[cam_acquisition_buffer_num];
+#endif
 	return true;
 }
 
@@ -255,81 +197,70 @@ bool CaptureDaheng::_freeImageBuf()
 		delete[] raw8_image_buf;
 		raw8_image_buf = NULL;
 	}
+#ifndef _WIN32
 	if(frame_buffers != NULL){
 		delete[] frame_buffers;
 		frame_buffers = NULL;
 	}
+#endif
 
 	return true;
 }
 
 bool CaptureDaheng::_setCamera()
 {
+	GX_STATUS status;
 	//Set acquisition mode
-	DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_ACQUISITION_MODE, GX_ACQ_MODE_CONTINUOUS);
-	if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+	status = GXSetEnum(camera, GX_ENUM_ACQUISITION_MODE, GX_ACQ_MODE_CONTINUOUS);
+	if (status != GX_STATUS_SUCCESS)
 	{
-		GXCloseDevice(camera);
-		DahengInitManager::unregister_capture();
 		return false;
 	}
 	//Set trigger mode
-	DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_TRIGGER_MODE, GX_TRIGGER_MODE_OFF);
-	if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+	status = GXSetEnum(camera, GX_ENUM_TRIGGER_MODE, GX_TRIGGER_MODE_OFF);
+	if (status != GX_STATUS_SUCCESS)
 	{
-		GXCloseDevice(camera);
-		DahengInitManager::unregister_capture();
 		return false;
 	}
 	//Set GX_ENUM_ACQUISITION_FRAME_RATE_MODE
-	DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_ACQUISITION_FRAME_RATE_MODE, GX_ACQUISITION_FRAME_RATE_MODE_ON);
-	if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+	status = GXSetEnum(camera, GX_ENUM_ACQUISITION_FRAME_RATE_MODE, GX_ACQUISITION_FRAME_RATE_MODE_ON);
+	if (status != GX_STATUS_SUCCESS)
 	{
-		GXCloseDevice(camera);
-		DahengInitManager::unregister_capture();
 		return false;
 	}
 	//Set GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE off
-	DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE, GX_DEVICE_LINK_THROUGHPUT_LIMIT_MODE_OFF);
-	if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+	status = GXSetEnum(camera, GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE, GX_DEVICE_LINK_THROUGHPUT_LIMIT_MODE_OFF);
+	if (status != GX_STATUS_SUCCESS)
 	{
-		GXCloseDevice(camera);
-		DahengInitManager::unregister_capture();
 		return false;
 	}
 
 	bool bStreamTransferSize = false;
-	DahengInitManager::emStatus = GXIsImplemented(camera, GX_DS_INT_STREAM_TRANSFER_SIZE, &bStreamTransferSize);
-	if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+	status = GXIsImplemented(camera, GX_DS_INT_STREAM_TRANSFER_SIZE, &bStreamTransferSize);
+	if (status != GX_STATUS_SUCCESS)
 	{
-		GXCloseDevice(camera);
-		DahengInitManager::unregister_capture();
 		return false;
 	}
 
 	if (bStreamTransferSize)
 	{
 		//Set size of data transfer block
-		DahengInitManager::emStatus = GXSetInt(camera, GX_DS_INT_STREAM_TRANSFER_SIZE, ACQ_TRANSFER_SIZE);
-		if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+		status = GXSetInt(camera, GX_DS_INT_STREAM_TRANSFER_SIZE, ACQ_TRANSFER_SIZE);
+		if (status != GX_STATUS_SUCCESS)
 		{
-			GXCloseDevice(camera);
-			DahengInitManager::unregister_capture();
 			return false;
 		}
 	}
 
 	bool bStreamTransferNumberUrb = false;
-	DahengInitManager::emStatus = GXIsImplemented(camera, GX_DS_INT_STREAM_TRANSFER_NUMBER_URB, &bStreamTransferNumberUrb);
+	status = GXIsImplemented(camera, GX_DS_INT_STREAM_TRANSFER_NUMBER_URB, &bStreamTransferNumberUrb);
 
 	if (bStreamTransferNumberUrb)
 	{
 		//Set qty. of data transfer block
-		DahengInitManager::emStatus = GXSetInt(camera, GX_DS_INT_STREAM_TRANSFER_NUMBER_URB, ACQ_TRANSFER_NUMBER_URB);
-		if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+		status = GXSetInt(camera, GX_DS_INT_STREAM_TRANSFER_NUMBER_URB, ACQ_TRANSFER_NUMBER_URB);
+		if (status != GX_STATUS_SUCCESS)
 		{
-			GXCloseDevice(camera);
-			DahengInitManager::unregister_capture();
 			return false;
 		}
 	}
@@ -341,169 +272,103 @@ bool CaptureDaheng::_setCamera()
 	// GX_VERIFY_EXIT(emStatus);
 }
 
-bool CaptureDaheng::startCapture(){
-	{
-		std::unique_lock<std::mutex> lock(_mutex);
+bool CaptureDaheng::startCapture()
+{
+	std::lock_guard<std::mutex> lock(_mutex);
+	if (is_capturing) return true;
 
-		try
-		{
-			if (camera == NULL)
-			{
-				if (!_buildCamera() || !_getColorFilter())
-				{
-					// Did not make a camera!
-					// delete camera;
-					camera = NULL;
-					return false;
-				}
+	camera_id = v_camera_id->getInt();
+	try {
+		if (_buildCamera()) {
+			writeParameterValues(settings);
+#ifdef _WIN32
+			const GX_STATUS status = GXSendCommand(camera, GX_COMMAND_ACQUISITION_START);
+#else
+			const GX_STATUS status = GXStreamOn(camera);
+#endif
+			if (status == GX_STATUS_SUCCESS) {
+				is_capturing = true;
+				return true;
 			}
-			writeParameterValues(this->settings);
-			//Device start acquisition
-			// //std::cout << __FUNCTION__ << " Camera Open.." << std::endl;
-			DahengInitManager::emStatus = GXStreamOn(camera);
-			// //std::cout << __FUNCTION__ << " Camera Stream On.." << std::endl;
-			if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
-			{
-				//Release the memory allocated
-				_freeImageBuf();
-				GXCloseDevice(camera);
-				DahengInitManager::unregister_capture();
-				return false;
-			}
+			fprintf(stderr, "Daheng stream start failed: %d\n", status);
 		}
-		catch (...)
-		{
-			printf("Uncaught exception at line 241\n");
-			return false;
-		}
+	} catch (...) {
+		fprintf(stderr, "Failed to start Daheng camera %u\n", camera_id);
 	}
-	std::cout << __FUNCTION__ << " end..." << std::endl;
-	return true;
+	_stopCapture();
+	return false;
 }
 
 bool CaptureDaheng::_stopCapture()
 {
-	if (is_capturing)
-	{
-		//Device stop acquisition
-		DahengInitManager::emStatus = GXStreamOff(camera);
-		DahengInitManager::emStatus = GXCloseDevice(camera);
-		_freeImageBuf();
-		if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
-		{
-			DahengInitManager::unregister_capture();
-			return false;
-		}
-		camera = NULL;
-		is_capturing = false;
-		return true;
-	}
-	return false;
+	if (!camera) return false;
+#ifdef _WIN32
+	const bool stopped = !is_capturing ||
+		GXSendCommand(camera, GX_COMMAND_ACQUISITION_STOP) == GX_STATUS_SUCCESS;
+#else
+	const bool stopped = !is_capturing || GXStreamOff(camera) == GX_STATUS_SUCCESS;
+#endif
+	const bool closed = GXCloseDevice(camera) == GX_STATUS_SUCCESS;
+	camera = nullptr;
+	is_capturing = false;
+	_freeImageBuf();
+	releaseSdk();
+	return stopped && closed;
 }
 
 bool CaptureDaheng::stopCapture()
 {
-	std::unique_lock<std::mutex> lock(_mutex);
-	bool stopped;
-	try
-	{
-		stopped = _stopCapture();
-		if (stopped)
-		{
-			// delete camera;
-			// camera = 0;
-			DahengInitManager::unregister_capture();
-		}
-	}
-	catch (...)
-	{
-		printf("Uncaught exception at line 288\n");
-		throw;
-	}
-	return stopped;
+	std::lock_guard<std::mutex> lock(_mutex);
+	return _stopCapture();
 }
 
 void CaptureDaheng::releaseFrame()
 {
-	std::unique_lock<std::mutex> lock(_mutex);
-	try
-	{
-		// raw8_image_buf, rgb_image_buf are global buffer, do not need to release per frame
-		// if (last_buf)
-		// {
-		// 	free(last_buf);
-		// 	last_buf = NULL;
-		// }
-	}
-	catch (...)
-	{
-		throw;
-	}
+	// getFrame returns converted pixels in rgb_image_buf.
 }
 
 RawImage CaptureDaheng::getFrame()
 {
-	std::unique_lock<std::mutex> lock(_mutex);
-	RawImage img;
-	img.setWidth(0);
-	img.setHeight(0);
-	img.setColorFormat(COLOR_RGB8);
-	try
-	{
-		timeval tv;
-		gettimeofday(&tv, 0);
-		img.setTime((double)tv.tv_sec + (tv.tv_usec / 1000000.0));
-		try
-		{
-			// GXGetBufferLength
-			DahengInitManager::emStatus = GXDQAllBufs(camera, frame_buffers, cam_acquisition_buffer_num, &cam_frame_num, 1000);
-			if (DahengInitManager::emStatus != GX_STATUS_SUCCESS){
-				printf("<Abnormal Acquisition in GXDQAllBufs: Exception code: %d>\n", DahengInitManager::emStatus);
-				return img;
-			}
-			auto frame_buffer = frame_buffers[cam_frame_num-1];
-			if (frame_buffer->nStatus != GX_FRAME_STATUS_SUCCESS){
-				printf("<Abnormal Acquisition in frame_buffer: Exception code: %d>\n", frame_buffer->nStatus);
-				return img;
-			}
-			// Acquisition success, then format converter
-			if (!_convertFormat(frame_buffers[cam_frame_num-1])){
-				DahengInitManager::emStatus = GXQAllBufs(camera);
-				printf("<Abnormal Acquisition in convertFormat: Exception code: %d>\n", frame_buffer->nStatus);
-				return img;
-			}
-			img.setWidth(frame_buffer->nWidth);
-			img.setHeight(frame_buffer->nHeight);
-			img.setColorFormat(COLOR_RGB8);
-			img.setData(rgb_image_buf);
+	std::lock_guard<std::mutex> lock(_mutex);
+	RawImage image;
+	if (!is_capturing) return image;
 
-			// release frame_buffer for continuous grab
-			DahengInitManager::emStatus = GXQAllBufs(camera);
-		}
-		catch (...)
-		{
-			fprintf(stderr, "Timeout expired in CaptureDaheng::getFrame\n");
-			return img;
-		}
+	PGX_FRAME_BUFFER frame = nullptr;
+#ifdef _WIN32
+	const GX_STATUS status = GXDQBuf(camera, &frame, 1000);
+#else
+	uint32_t frameCount = 0;
+	const GX_STATUS status = GXDQAllBufs(camera, frame_buffers, cam_acquisition_buffer_num, &frameCount, 1000);
+	if (frameCount > 0) frame = frame_buffers[frameCount - 1];
+#endif
+	if (status != GX_STATUS_SUCCESS) {
+		fprintf(stderr, "Daheng frame acquisition failed: %d\n", status);
+		return image;
 	}
-	catch (...)
-	{
-		// Make sure the mutex is unlocked before propagating
-		printf("Uncaught exception!\n");
-		throw;
+	if (frame && frame->nStatus == GX_FRAME_STATUS_SUCCESS && _convertFormat(frame)) {
+		image.setWidth(frame->nWidth);
+		image.setHeight(frame->nHeight);
+		image.setColorFormat(COLOR_RGB8);
+		image.setTime(GetTimeSec());
+		image.setData(rgb_image_buf);
 	}
-	return img;
+
+#ifdef _WIN32
+	if (frame) GXQBuf(camera, frame);
+#else
+	GXQAllBufs(camera);
+#endif
+	return image;
 }
 
 bool CaptureDaheng::_getColorFilter()
 {
+	GX_STATUS status;
 	//Get the type of Bayer conversion. whether is a color camera.
 	bool is_colorful;
-	DahengInitManager::emStatus = GXIsImplemented(camera, GX_ENUM_PIXEL_COLOR_FILTER, &is_colorful);
-	if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+	status = GXIsImplemented(camera, GX_ENUM_PIXEL_COLOR_FILTER, &is_colorful);
+	if (status != GX_STATUS_SUCCESS)
 	{
-		GXCloseDevice(camera);
-		DahengInitManager::unregister_capture();
 		return false;
 	}
 
@@ -511,18 +376,13 @@ bool CaptureDaheng::_getColorFilter()
 	if (!is_colorful)
 	{
 		printf("<This app only support color cameras! App Exit!>\n");
-		GXCloseDevice(camera);
-		camera = NULL;
-		DahengInitManager::unregister_capture();
 		return false;
 	}
 	else
 	{
-		DahengInitManager::emStatus = GXGetEnum(camera, GX_ENUM_PIXEL_COLOR_FILTER, &color_filter);
-		if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+		status = GXGetEnum(camera, GX_ENUM_PIXEL_COLOR_FILTER, &color_filter);
+		if (status != GX_STATUS_SUCCESS)
 		{
-			GXCloseDevice(camera);
-			DahengInitManager::unregister_capture();
 			return false;
 		}
 	}
@@ -607,6 +467,7 @@ bool CaptureDaheng::copyAndConvertFrame(const RawImage &src, RawImage &target)
 }
 
 void CaptureDaheng::readAllParameterValues(){
+	GX_STATUS status;
 	std::unique_lock<std::mutex> lock(_mutex);
 	try{
 		if (camera == NULL){
@@ -615,8 +476,8 @@ void CaptureDaheng::readAllParameterValues(){
 
 		// Check auto balance
 		int64_t nValue = 0;
-		DahengInitManager::emStatus = GXGetEnum(camera, GX_ENUM_BALANCE_WHITE_AUTO, &nValue);
-		if (DahengInitManager::emStatus == GX_STATUS_SUCCESS)
+		status = GXGetEnum(camera, GX_ENUM_BALANCE_WHITE_AUTO, &nValue);
+		if (status == GX_STATUS_SUCCESS)
 		{
 			v_auto_balance->setBool(nValue == GX_BALANCE_WHITE_AUTO_CONTINUOUS);
 		}
@@ -627,14 +488,14 @@ void CaptureDaheng::readAllParameterValues(){
 		}
 
 		// read GX_INT_DEVICE_LINK_CURRENT_THROUGHPUT:
-		DahengInitManager::emStatus = GXGetInt(camera, GX_INT_DEVICE_LINK_CURRENT_THROUGHPUT, &nValue);
+		status = GXGetInt(camera, GX_INT_DEVICE_LINK_CURRENT_THROUGHPUT, &nValue);
 		// printf("read GX_INT_DEVICE_LINK_CURRENT_THROUGHPUT : %ld.\n", nValue);
 
 		// Get white balance
 		double balance_value;
-		DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_BALANCE_RATIO_SELECTOR, GX_BALANCE_RATIO_SELECTOR_RED);
-		DahengInitManager::emStatus = GXGetFloat(camera, GX_FLOAT_BALANCE_RATIO, &balance_value);
-		if (DahengInitManager::emStatus == GX_STATUS_SUCCESS)
+		status = GXSetEnum(camera, GX_ENUM_BALANCE_RATIO_SELECTOR, GX_BALANCE_RATIO_SELECTOR_RED);
+		status = GXGetFloat(camera, GX_FLOAT_BALANCE_RATIO, &balance_value);
+		if (status == GX_STATUS_SUCCESS)
 		{
 			v_balance_ratio_red->setDouble(balance_value);
 		}
@@ -642,9 +503,9 @@ void CaptureDaheng::readAllParameterValues(){
 		{
 			printf("Get red balance value failed.\n");
 		}
-		DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_BALANCE_RATIO_SELECTOR, GX_BALANCE_RATIO_SELECTOR_GREEN);
-		DahengInitManager::emStatus = GXGetFloat(camera, GX_FLOAT_BALANCE_RATIO, &balance_value);
-		if (DahengInitManager::emStatus == GX_STATUS_SUCCESS)
+		status = GXSetEnum(camera, GX_ENUM_BALANCE_RATIO_SELECTOR, GX_BALANCE_RATIO_SELECTOR_GREEN);
+		status = GXGetFloat(camera, GX_FLOAT_BALANCE_RATIO, &balance_value);
+		if (status == GX_STATUS_SUCCESS)
 		{
 			v_balance_ratio_green->setDouble(balance_value);
 		}
@@ -652,9 +513,9 @@ void CaptureDaheng::readAllParameterValues(){
 		{
 			printf("Get green balance value failed.\n");
 		}
-		DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_BALANCE_RATIO_SELECTOR, GX_BALANCE_RATIO_SELECTOR_BLUE);
-		DahengInitManager::emStatus = GXGetFloat(camera, GX_FLOAT_BALANCE_RATIO, &balance_value);
-		if (DahengInitManager::emStatus == GX_STATUS_SUCCESS)
+		status = GXSetEnum(camera, GX_ENUM_BALANCE_RATIO_SELECTOR, GX_BALANCE_RATIO_SELECTOR_BLUE);
+		status = GXGetFloat(camera, GX_FLOAT_BALANCE_RATIO, &balance_value);
+		if (status == GX_STATUS_SUCCESS)
 		{
 			v_balance_ratio_blue->setDouble(balance_value);
 		}
@@ -664,8 +525,8 @@ void CaptureDaheng::readAllParameterValues(){
 		}
 
 		// check whether auto gain
-		DahengInitManager::emStatus = GXGetEnum(camera, GX_ENUM_GAIN_AUTO, &nValue);
-		if (DahengInitManager::emStatus == GX_STATUS_SUCCESS)
+		status = GXGetEnum(camera, GX_ENUM_GAIN_AUTO, &nValue);
+		if (status == GX_STATUS_SUCCESS)
 		{
 			v_auto_gain->setBool(nValue == GX_GAIN_AUTO_CONTINUOUS);
 		}
@@ -677,15 +538,15 @@ void CaptureDaheng::readAllParameterValues(){
 
 		// get gain value
 		// Selects the gain channel type.
-		DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_GAIN_SELECTOR, GX_GAIN_SELECTOR_ALL);
+		status = GXSetEnum(camera, GX_ENUM_GAIN_SELECTOR, GX_GAIN_SELECTOR_ALL);
 		// Gets the gain value.
 		double gain_value;
-		DahengInitManager::emStatus = GXGetFloat(camera, GX_FLOAT_GAIN, &gain_value);
+		status = GXGetFloat(camera, GX_FLOAT_GAIN, &gain_value);
 		// // Sets the gain to the minimum.
 		// status = GXSetFloat(hDevice, GX_FLOAT_GAIN, gainRange.dMin);
 		// // Sets the gain to the maximum.
 		// status = GXSetFloat(hDevice, GX_FLOAT_GAIN, gainRange.dMax);
-		if (DahengInitManager::emStatus == GX_STATUS_SUCCESS)
+		if (status == GX_STATUS_SUCCESS)
 		{
 			v_gain->setDouble(gain_value);
 		}
@@ -694,23 +555,23 @@ void CaptureDaheng::readAllParameterValues(){
 			printf("Get gain value failed.\n");
 		}
 		double frame_rate;
-		DahengInitManager::emStatus = GXGetFloat(camera, GX_FLOAT_ACQUISITION_FRAME_RATE, &frame_rate);
-		if (DahengInitManager::emStatus == GX_STATUS_SUCCESS){
+		status = GXGetFloat(camera, GX_FLOAT_ACQUISITION_FRAME_RATE, &frame_rate);
+		if (status == GX_STATUS_SUCCESS){
 			v_target_fps->setDouble(frame_rate);
 		}else{
 			printf("Get frame rate value failed.\n");
 		}
 
-		DahengInitManager::emStatus = GXGetEnum(camera, GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE, &nValue);
-		if (DahengInitManager::emStatus == GX_STATUS_SUCCESS){
+		status = GXGetEnum(camera, GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE, &nValue);
+		if (status == GX_STATUS_SUCCESS){
 			v_limit_mode->setBool(nValue == GX_DEVICE_LINK_THROUGHPUT_LIMIT_MODE_ON);
 		}else{
 			printf("Get limit mode value failed.\n");
 		}
 
 		// Check exposure mode
-		DahengInitManager::emStatus = GXGetEnum(camera, GX_ENUM_EXPOSURE_AUTO, &nValue);
-		if (DahengInitManager::emStatus == GX_STATUS_SUCCESS)
+		status = GXGetEnum(camera, GX_ENUM_EXPOSURE_AUTO, &nValue);
+		if (status == GX_STATUS_SUCCESS)
 		{
 			v_auto_exposure->setBool(nValue == GX_EXPOSURE_AUTO_CONTINUOUS);
 		}
@@ -722,8 +583,8 @@ void CaptureDaheng::readAllParameterValues(){
 
 		// Get exposure time
 		double exposure_time;
-		DahengInitManager::emStatus = GXGetFloat(camera, GX_FLOAT_EXPOSURE_TIME, &exposure_time);
-		if (DahengInitManager::emStatus == GX_STATUS_SUCCESS)
+		status = GXGetFloat(camera, GX_FLOAT_EXPOSURE_TIME, &exposure_time);
+		if (status == GX_STATUS_SUCCESS)
 		{
 			v_exposure_time->setDouble(exposure_time);
 		}
@@ -757,46 +618,47 @@ void CaptureDaheng::resetCamera(unsigned int new_id)
 
 void CaptureDaheng::writeParameterValues(VarList *vars)
 {
+	GX_STATUS status;
 	if (vars != this->settings)
 	{
 		//std::cout << __FUNCTION__ << "vars != this->settings" << std::endl;
 		return;
 	}
 	if(camera == nullptr){
-		printf("Camera Pointer is NULL, return.\n");
+		return;
 	}
 	try{
 		camera_id = v_camera_id->get();
-		DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_ACQUISITION_FRAME_RATE_MODE,
+		status = GXSetEnum(camera, GX_ENUM_ACQUISITION_FRAME_RATE_MODE,
 												GX_ACQUISITION_FRAME_RATE_MODE_ON);
-		DahengInitManager::emStatus = GXSetFloat(camera, GX_FLOAT_ACQUISITION_FRAME_RATE, 70.0);
+		status = GXSetFloat(camera, GX_FLOAT_ACQUISITION_FRAME_RATE, 70.0);
 
 		if (v_auto_balance->getBool())
 		{
-			DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_BALANCE_WHITE_AUTO, GX_BALANCE_WHITE_AUTO_CONTINUOUS);
-			if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+			status = GXSetEnum(camera, GX_ENUM_BALANCE_WHITE_AUTO, GX_BALANCE_WHITE_AUTO_CONTINUOUS);
+			if (status != GX_STATUS_SUCCESS)
 			{
 				printf("Set balance auto mode failed.\n");
 			}
 		}
 		else
 		{
-			DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_BALANCE_WHITE_AUTO, GX_BALANCE_WHITE_AUTO_OFF);
-			DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_BALANCE_RATIO_SELECTOR, GX_BALANCE_RATIO_SELECTOR_RED);
-			DahengInitManager::emStatus = GXSetFloat(camera, GX_FLOAT_BALANCE_RATIO, v_balance_ratio_red->getDouble());
-			if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+			status = GXSetEnum(camera, GX_ENUM_BALANCE_WHITE_AUTO, GX_BALANCE_WHITE_AUTO_OFF);
+			status = GXSetEnum(camera, GX_ENUM_BALANCE_RATIO_SELECTOR, GX_BALANCE_RATIO_SELECTOR_RED);
+			status = GXSetFloat(camera, GX_FLOAT_BALANCE_RATIO, v_balance_ratio_red->getDouble());
+			if (status != GX_STATUS_SUCCESS)
 			{
 				printf("Set red balance value failed.\n");
 			}
-			DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_BALANCE_RATIO_SELECTOR, GX_BALANCE_RATIO_SELECTOR_GREEN);
-			DahengInitManager::emStatus = GXSetFloat(camera, GX_FLOAT_BALANCE_RATIO, v_balance_ratio_green->getDouble());
-			if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+			status = GXSetEnum(camera, GX_ENUM_BALANCE_RATIO_SELECTOR, GX_BALANCE_RATIO_SELECTOR_GREEN);
+			status = GXSetFloat(camera, GX_FLOAT_BALANCE_RATIO, v_balance_ratio_green->getDouble());
+			if (status != GX_STATUS_SUCCESS)
 			{
 				printf("Set green balance value failed.\n");
 			}
-			DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_BALANCE_RATIO_SELECTOR, GX_BALANCE_RATIO_SELECTOR_BLUE);
-			DahengInitManager::emStatus = GXSetFloat(camera, GX_FLOAT_BALANCE_RATIO, v_balance_ratio_blue->getDouble());
-			if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+			status = GXSetEnum(camera, GX_ENUM_BALANCE_RATIO_SELECTOR, GX_BALANCE_RATIO_SELECTOR_BLUE);
+			status = GXSetFloat(camera, GX_FLOAT_BALANCE_RATIO, v_balance_ratio_blue->getDouble());
+			if (status != GX_STATUS_SUCCESS)
 			{
 				printf("Set blue balance value failed.\n");
 			}
@@ -804,21 +666,21 @@ void CaptureDaheng::writeParameterValues(VarList *vars)
 
 		if (v_auto_gain->getBool())
 		{
-			DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_GAIN_AUTO, GX_GAIN_AUTO_CONTINUOUS);
-			if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+			status = GXSetEnum(camera, GX_ENUM_GAIN_AUTO, GX_GAIN_AUTO_CONTINUOUS);
+			if (status != GX_STATUS_SUCCESS)
 			{
 				printf("Set gain auto mode failed.\n");
 			}
 		}
 		else
 		{
-			DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_GAIN_AUTO, GX_GAIN_AUTO_OFF);
+			status = GXSetEnum(camera, GX_ENUM_GAIN_AUTO, GX_GAIN_AUTO_OFF);
 			// Set gain value
 			// Selects the gain channel type.
-			DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_GAIN_SELECTOR, GX_GAIN_SELECTOR_ALL);
+			status = GXSetEnum(camera, GX_ENUM_GAIN_SELECTOR, GX_GAIN_SELECTOR_ALL);
 			// Gets the gain value.
-			DahengInitManager::emStatus = GXSetFloat(camera, GX_FLOAT_GAIN, v_gain->getDouble());
-			if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+			status = GXSetFloat(camera, GX_FLOAT_GAIN, v_gain->getDouble());
+			if (status != GX_STATUS_SUCCESS)
 			{
 				printf("Set gain value failed.\n");
 			}
@@ -827,8 +689,8 @@ void CaptureDaheng::writeParameterValues(VarList *vars)
 		if (v_auto_exposure->getBool())
 		{
 			// Set exposure mode
-			DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_EXPOSURE_AUTO, GX_EXPOSURE_AUTO_CONTINUOUS);
-			if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+			status = GXSetEnum(camera, GX_ENUM_EXPOSURE_AUTO, GX_EXPOSURE_AUTO_CONTINUOUS);
+			if (status != GX_STATUS_SUCCESS)
 			{
 				printf("Set exposure auto mode on failed.\n");
 			}
@@ -836,24 +698,24 @@ void CaptureDaheng::writeParameterValues(VarList *vars)
 		else
 		{
 			// Set exposure time
-			DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_EXPOSURE_AUTO, GX_EXPOSURE_AUTO_OFF);
-			if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+			status = GXSetEnum(camera, GX_ENUM_EXPOSURE_AUTO, GX_EXPOSURE_AUTO_OFF);
+			if (status != GX_STATUS_SUCCESS)
 			{
 				printf("Set exposure auto mode off failed.\n");
 			}
-			DahengInitManager::emStatus = GXSetFloat(camera, GX_FLOAT_EXPOSURE_TIME, v_exposure_time->getDouble());
-			if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+			status = GXSetFloat(camera, GX_FLOAT_EXPOSURE_TIME, v_exposure_time->getDouble());
+			if (status != GX_STATUS_SUCCESS)
 			{
 				printf("Set exposure time failed.\n");
 			}
 		}
 
-		DahengInitManager::emStatus = GXSetFloat(camera, GX_FLOAT_ACQUISITION_FRAME_RATE, v_target_fps->getDouble());
-		if (DahengInitManager::emStatus != GX_STATUS_SUCCESS)
+		status = GXSetFloat(camera, GX_FLOAT_ACQUISITION_FRAME_RATE, v_target_fps->getDouble());
+		if (status != GX_STATUS_SUCCESS)
 		{
 			printf("Set acq frame rate failed.\n");
 		}
-		DahengInitManager::emStatus = GXSetEnum(camera, GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE, v_limit_mode->getBool()?GX_DEVICE_LINK_THROUGHPUT_LIMIT_MODE_ON:GX_DEVICE_LINK_THROUGHPUT_LIMIT_MODE_OFF);
+		status = GXSetEnum(camera, GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE, v_limit_mode->getBool()?GX_DEVICE_LINK_THROUGHPUT_LIMIT_MODE_ON:GX_DEVICE_LINK_THROUGHPUT_LIMIT_MODE_OFF);
 
 	}
 	catch (...)

@@ -20,6 +20,7 @@
 //========================================================================
 #ifndef CAPTURE_HIKMVCAM_H
 #define CAPTURE_HIKMVCAM_H
+#include <QMutex>
 #include "captureinterface.h"
 #include "MvCameraControl.h"
 class CMvCamera;
@@ -56,9 +57,9 @@ protected:
     unsigned int cam_id;
 
     // Camera variables
-    MV_CC_DEVICE_INFO_LIST  m_stDevList;
+    MV_CC_DEVICE_INFO_LIST m_stDevList{};
     CMvCamera* m_pcMyCamera;
-    MV_FRAME_OUT m_stFrame;
+    MV_FRAME_OUT m_stFrame{};
 
 public:
     explicit CaptureHikMvCam(VarList * _settings= nullptr, int default_camera_id=0, QObject * parent=nullptr);

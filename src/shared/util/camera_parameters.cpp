@@ -1,4 +1,5 @@
 #include "camera_parameters.h"
+#include <opencv2/calib3d.hpp>
 
 #include <VarList.h>
 

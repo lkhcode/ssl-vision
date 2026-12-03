@@ -25,6 +25,7 @@
 #include "plugin_camera_intrinsic_calib.h"
 #include <sobel.h>
 #include <opencv2/opencv.hpp>
+#include <opencv2/calib3d.hpp>
 #include "convex_hull.h"
 #include <mutex>
 

@@ -20,6 +20,7 @@
 //========================================================================
 #include "affinity_manager.h"
 
+#ifdef __linux__
 AffinityManager::AffinityManager()
 {
   _mutex=new pthread_mutex_t;
@@ -46,6 +47,10 @@ void AffinityManager::demandCore(int core) {
     CPU_CLR(i, &cpu_set);
   }
   int max_cores=cores.size();
+  if (max_cores == 0) {
+    DT_UNLOCK;
+    return;
+  }
  
 
   if (core < 0) core=0;
@@ -109,6 +114,10 @@ void AffinityManager::parseCpuInfo() {
   int proc_id=0;
   int max_cpu_id=0;
   f=fopen("/proc/cpuinfo","r");
+  if (!f) {
+    DT_UNLOCK;
+    return;
+  }
 
   PhysicalCore core;
 
@@ -152,3 +161,35 @@ void AffinityManager::parseCpuInfo() {
   printf("==================================================================\n");
   DT_UNLOCK;
 }
+#else
+
+#ifdef _WIN32
+#include <windows.h>
+#include <algorithm>
+#include <limits>
+#endif
+
+AffinityManager::AffinityManager() = default;
+AffinityManager::~AffinityManager() = default;
+
+void AffinityManager::demandCore(int core) {
+#ifdef _WIN32
+  DWORD_PTR processMask = 0;
+  DWORD_PTR systemMask = 0;
+  if (!GetProcessAffinityMask(GetCurrentProcess(), &processMask, &systemMask)) return;
+
+  std::vector<DWORD_PTR> processors;
+  for (int i = 0; i < std::numeric_limits<DWORD_PTR>::digits; ++i) {
+    const DWORD_PTR mask = DWORD_PTR{1} << i;
+    if (processMask & mask) processors.push_back(mask);
+  }
+  if (processors.empty()) return;
+  const auto selected = std::max(core, 0) % processors.size();
+  if (SetThreadAffinityMask(GetCurrentThread(), processors[selected]) == 0) {
+    fprintf(stderr, "Error while setting thread affinity: %lu\n", GetLastError());
+  }
+#else
+  (void)core;
+#endif
+}
+#endif

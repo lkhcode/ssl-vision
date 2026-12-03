@@ -214,7 +214,8 @@ void GLWidget::mainDraw() {
     glMatrixMode(GL_MODELVIEW);
     glPushMatrix();
     myGLinit();
-    setupViewPort(width(), height());
+    const qreal scale = devicePixelRatioF();
+    setupViewPort(qRound(width() * scale), qRound(height() * scale));
    }
 
    myGLdraw();
@@ -261,8 +262,10 @@ void GLWidget::myGLdraw() {
 
             glPushMatrix();
             glRasterPos2i ( 0,0 );
-            glBitmap ( 0,0,0,0,orig.x,-orig.y,0 );
-            glPixelZoom ( zoom.getZoom() * zoom.getFlipXval(),zoom.getZoom() * zoom.getFlipYval() * -1.0 );
+            const qreal scale = devicePixelRatioF();
+            glBitmap(0, 0, 0, 0, orig.x * scale, -orig.y * scale, nullptr);
+            glPixelZoom(zoom.getZoom() * zoom.getFlipXval() * scale,
+                        -zoom.getZoom() * zoom.getFlipYval() * scale);
             glDrawPixels ( img.getWidth(), img.getHeight(), GL_RGB, GL_UNSIGNED_BYTE, img.getData() );
             glPopMatrix();
 
@@ -284,11 +287,11 @@ void GLWidget::myGLdraw() {
 }
 void GLWidget::setupViewPort ( int width, int height ) {
   glViewport ( 0, 0, width, height );
-  glOrtho ( 0, width, 0, height, -1, 1 );
+  glOrtho(0, this->width(), 0, this->height(), -1, 1);
 
   //save new viewport dimensions:
-  vpW=width;
-  vpH=height;
+  vpW=this->width();
+  vpH=this->height();
   if ( vpW < 1 ) vpW=1;
   if ( vpH < 1 ) vpH=1;
 }

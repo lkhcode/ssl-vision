@@ -15,27 +15,61 @@ set(USE_DAHENG FALSE CACHE BOOL "Compile with Daheng driver (DAHENG cameras)")
 
 set(USE_TAG_FOR_ROBOT FALSE CACHE BOOL "use aruco tags for robot detection instead of color lut.")
 
+if(WIN32)
+	foreach(driver USE_DC1394 USE_SPINNAKER USE_mvIMPACT USE_PYLON USE_FLYCAP USE_V4L)
+		if(${driver})
+			message(FATAL_ERROR "${driver} is not supported by this project's Windows build")
+		endif()
+	endforeach()
+	add_compile_definitions(WIN32_LEAN_AND_MEAN NOMINMAX _USE_MATH_DEFINES)
+endif()
+
 if(USE_DC1394 AND USE_mvIMPACT)
 	message(FATAL_ERROR "DC1394 and mvImpact are not compatible: mvImpact crashes when creating device manager")
 endif()
 
-set(CMAKE_RUNTIME_OUTPUT_DIRECTORY ${PROJECT_SOURCE_DIR}/bin)
+if(NOT CMAKE_RUNTIME_OUTPUT_DIRECTORY)
+	set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${PROJECT_SOURCE_DIR}/bin")
+endif()
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${PROJECT_SOURCE_DIR}/cmake)
 set(CMAKE_INCLUDE_CURRENT_DIR ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+if(MSVC)
+	add_compile_options(/Zc:__cplusplus /utf-8 /bigobj)
+elseif(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+	add_compile_options(-Wall -Wno-deprecated-declarations)
+	if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+		add_compile_options(-O3 $<$<CONFIG:Release>:-march=native>)
+		add_link_options(-Wl,--no-as-needed)
+	endif()
+endif()
 
 # Find third-party libraries
 find_package(OpenGL REQUIRED)
+if(NOT TARGET OpenGL::GLU)
+	message(FATAL_ERROR "OpenGL GLU is required")
+endif()
 find_package(Threads REQUIRED)
-find_package(Protobuf REQUIRED)
-find_package(PkgConfig REQUIRED)
-find_package(Eigen3 3.3 REQUIRED NO_MODULE)
+find_package(Protobuf CONFIG QUIET)
+if(NOT Protobuf_FOUND)
+	find_package(Protobuf REQUIRED MODULE)
+endif()
+find_package(Eigen3 REQUIRED NO_MODULE)
+if(Eigen3_VERSION VERSION_LESS 3.3)
+	message(FATAL_ERROR "Eigen 3.3 or newer is required")
+endif()
 find_package(Qt5Core REQUIRED)
 find_package(Qt5Widgets REQUIRED)
 find_package(Qt5OpenGL REQUIRED)
 # Note: Bluefox SDK is not compatible with some components of OpenCV. Take care when enabling more.
-find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs videoio calib3d)
+find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs videoio
+	OPTIONAL_COMPONENTS calib3d calib geometry)
+if(NOT OpenCV_calib3d_FOUND AND NOT (OpenCV_calib_FOUND AND OpenCV_geometry_FOUND))
+	message(FATAL_ERROR "OpenCV calibration modules (calib3d or calib and geometry) are required")
+endif()
 
 if( USE_TAG_FOR_ROBOT )
 	message(STATUS "ArUcoTag enabled")
@@ -82,6 +116,7 @@ else()
 endif()
 
 if(USE_DC1394)
+	find_package(PkgConfig REQUIRED)
 	pkg_check_modules(DC1394 REQUIRED libdc1394-2)
 	add_definitions(-D DC1394)
 	set (SHARED_SRCS ${SHARED_SRCS}
@@ -277,25 +312,16 @@ qt5_add_resources(SHARED_RC_SRCS
 	${SHARED_RC}
 )
 
-# enable warnings
-set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3 -Wall -Wno-deprecated-declarations")
-
-#flags to set in debug mode
-set (CMAKE_CXX_FLAGS_DEBUG "-g -Wl,--no-as-needed")
-
-#flags to set in release mode
-set (CMAKE_CXX_FLAGS_RELEASE "-DNDEBUG -O3 -march=native -Wl,--no-as-needed")
-
 ## build the common code
 add_library(sslvision ${SHARED_MOC_SRCS} ${SHARED_RC_SRCS} ${CC_PROTO} ${SHARED_SRCS})
 add_dependencies(sslvision GenerateProto)
 
 set (libs
   ${QT_LIBRARIES}
-  ${CMAKE_THREAD_LIBS_INIT}
-  ${OPENGL_gl_LIBRARY}
-  ${OPENGL_glu_LIBRARY}
-  ${PROTOBUF_LIBRARIES}
+  Threads::Threads
+  OpenGL::GL
+  OpenGL::GLU
+  protobuf::libprotobuf
   ${DC1394_LIBRARIES}
   ${mvIMPACT_LIBS}
   ${PYLON_LIBRARIES}
@@ -309,6 +335,9 @@ set (libs
   ${aruco_LIBS}
 )
 target_link_libraries(sslvision ${libs} Qt5::Widgets)
+if(WIN32)
+  target_link_libraries(sslvision ws2_32)
+endif()
 set (libs ${libs} sslvision)
 
 ## build the main app
@@ -326,3 +355,29 @@ add_executable(graphicalClient ${GCLIENT_MOC_SRCS}
   src/graphicalClient/gltext.cpp
 )
 target_link_libraries(graphicalClient ${libs} Qt5::Widgets Qt5::OpenGL)
+
+if(MINGW)
+	get_target_property(qmake_executable Qt5::qmake IMPORTED_LOCATION)
+	get_filename_component(qt_bin_dir "${qmake_executable}" DIRECTORY)
+	get_filename_component(mingw_bin_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+	find_program(WINDEPLOYQT_EXECUTABLE NAMES windeployqt-qt5 windeployqt
+		HINTS "${qt_bin_dir}" NO_DEFAULT_PATH)
+
+	add_custom_target(deploy_windows
+		COMMAND "${CMAKE_COMMAND}"
+			"-DWINDEPLOYQT=${WINDEPLOYQT_EXECUTABLE}"
+			"-DQT_BIN_DIR=${qt_bin_dir}"
+			"-DMINGW_BIN_DIR=${mingw_bin_dir}"
+			"-DEXTRA_RUNTIME_DIRS=${DAHENG_RUNTIME_DIRS};${HIKMVCAM_RUNTIME_DIR}"
+			"-DEXTRA_RUNTIME_MODULES=${HIKMVCAM_RUNTIME_MODULES}"
+			"-DHIKMVCAM_RUNTIME_DIR=${HIKMVCAM_RUNTIME_DIR}"
+			"-DOBJDUMP=${CMAKE_OBJDUMP}"
+			"-DSCAN_DIR=${CMAKE_CURRENT_BINARY_DIR}/windows-runtime-scan/$<CONFIG>"
+			"-DVISION=$<TARGET_FILE:vision>"
+			"-DCLIENT=$<TARGET_FILE:client>"
+			"-DGRAPHICAL_CLIENT=$<TARGET_FILE:graphicalClient>"
+			-P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/DeployWindows.cmake"
+		DEPENDS vision client graphicalClient
+		COMMENT "Deploying Windows runtime dependencies"
+		VERBATIM)
+endif()

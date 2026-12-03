@@ -1,15 +1,29 @@
 #ifndef _INCLUDED_NETRAW_H_
 #define _INCLUDED_NETRAW_H_
 
-#include <sys/types.h>
+#include <cstdint>
+#ifdef _WIN32
+#include <winsock2.h>
+#else
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#endif
 
 #include <stdio.h>
 #include <string.h>
 
 namespace Net{
+
+#ifdef _WIN32
+using Socket = SOCKET;
+using AddressLength = int;
+constexpr Socket InvalidSocket = INVALID_SOCKET;
+#else
+using Socket = int;
+using AddressLength = socklen_t;
+constexpr Socket InvalidSocket = -1;
+#endif
 
 //====================================================================//
 //  Net::Address: Network address class
@@ -18,7 +32,7 @@ namespace Net{
 
 class Address{
   sockaddr addr;
-  socklen_t addr_len;
+  AddressLength addr_len;
 public:
   Address()
     {memset(&addr,0,sizeof(addr)); addr_len=0;}
@@ -39,7 +53,7 @@ public:
   void clear()
     {reset();}
 
-  in_addr_t getInAddr() const;
+  std::uint32_t getInAddr() const;
 
   void print(FILE *out = stdout) const;
 
@@ -52,21 +66,23 @@ public:
 //====================================================================//
 
 class UDP {
-  int fd;
+  Socket fd = InvalidSocket;
 public:
   unsigned sent_packets;
   unsigned sent_bytes;
   unsigned recv_packets;
   unsigned recv_bytes;
 public:
-  UDP() {fd=-1; close();}
+  UDP() {close();}
   ~UDP() {close();}
+  UDP(const UDP &) = delete;
+  UDP &operator=(const UDP &) = delete;
 
   bool open(int port = 0, bool share_port_for_multicasting=false, bool multicast_include_localhost=false, bool blocking=false);
-  bool addMulticast(const Address &multiaddr,const Address &interface);
+  bool addMulticast(const Address &multiaddr,const Address &localInterface);
   void close();
   bool isOpen() const
-    {return(fd >= 0);}
+    {return(fd != InvalidSocket);}
 
   bool send(const void *data,int length,const Address &dest);
   int  recv(void *data,int length,Address &src);
@@ -74,7 +90,7 @@ public:
   bool havePendingData() const
     {return(wait(0));}
 
-  int getFd() const
+  Socket getFd() const
     {return(fd);}
 };
 

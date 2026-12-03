@@ -38,7 +38,7 @@
 #endif
 
 #include <stdio.h>
-#include <GL/gl.h>
+#include <QtGui/qopengl.h>
 #include <GL/glu.h>
 #include <string>
 #include "image.h"

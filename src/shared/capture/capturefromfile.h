@@ -24,7 +24,6 @@
 #define CAPTUREFROMFILE_H
 
 #include "captureinterface.h"
-#include <dirent.h>
 #include <string>
 #include <list>
 #include <algorithm>

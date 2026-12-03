@@ -64,6 +64,13 @@ CaptureThread::CaptureThread(int cam_id)
   captureVideo = new CaptureVideo(video);
   captureGenerator = new CaptureGenerator(generator);
 
+#ifdef _WIN32
+  captureModule->addItem("Webcam");
+  auto *webcam = new VarList("Webcam");
+  settings->addChild(webcam);
+  captureWebcam = new CaptureVideo(webcam, camId);
+#endif
+
 #ifdef DC1394
   captureModule->addItem("DC 1394");
   dc1394 = new VarList("DC1394");
@@ -155,6 +162,9 @@ VarList * CaptureThread::getSettings() {
 CaptureThread::~CaptureThread()
 {
   delete captureVideo;
+#ifdef _WIN32
+  delete captureWebcam;
+#endif
   delete captureFiles;
   delete captureGenerator;
   delete counter;
@@ -191,6 +201,10 @@ CaptureThread::~CaptureThread()
   delete captureDaheng;
 #endif
 
+#ifdef HIKMVCAM
+  delete captureHikMvCam;
+#endif
+
 #ifdef CAMERA_SPLITTER
   delete captureSplitter;
 #endif
@@ -219,6 +233,11 @@ void CaptureThread::selectCaptureMethod() {
   } else if(captureModule->getString() == "Generator") {
     new_capture = captureGenerator;
   }
+#ifdef _WIN32
+  else if (captureModule->getString() == "Webcam") {
+    new_capture = captureWebcam;
+  }
+#endif
 #ifdef DC1394
   else if(captureModule->getString() == "DC 1394") {
     new_capture = captureDC1394;
@@ -282,7 +301,7 @@ void CaptureThread::selectCaptureMethod() {
 void CaptureThread::kill() {
  _kill=true;
   while(isRunning()) {
-    usleep(100);
+    SleepSeconds(0.0001);
   }
 }
 
@@ -408,7 +427,7 @@ void CaptureThread::run() {
           stats->fps_capture=counter->getFPS(changed);
           //we are not capturing...chill this thread out...
           capture_mutex.unlock();
-          usleep(5000);
+          SleepSeconds(0.005);
         }
         if (_kill) {
           capture_mutex.lock();

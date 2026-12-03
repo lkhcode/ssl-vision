@@ -1,4 +1,5 @@
 #include "TimeSync.h"
+#include <chrono>
 
 const int BUFFER_SIZE = 30;
 const uint64_t MAX_AVG_DIFF = 3e8L;  // 300ms
@@ -7,16 +8,15 @@ const uint64_t SYNC_ACCURACY = 1e6L; // 1ms
 TimeSync::TimeSync() { currentOffset = 0; }
 
 void TimeSync::update(uint64_t timestamp) {
-  timeval tv = {};
-  gettimeofday(&tv, nullptr);
-  uint64_t tRef = tv.tv_sec * 1e9L + tv.tv_usec * 1e3L;
+  const auto elapsed = std::chrono::system_clock::now().time_since_epoch();
+  const auto tRef = std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
   uint64_t tSynced = timestamp - currentOffset;
 
   int64_t diff = tRef - tSynced;
   diffBuffer.push_back(diff);
   if (diffBuffer.size() > BUFFER_SIZE)
     diffBuffer.pop_front();
-  uint64_t avgDiff = labs(average(diffBuffer));
+  uint64_t avgDiff = std::abs(average(diffBuffer));
 
   if ((avgDiff > MAX_AVG_DIFF) || !offsetBuffer.empty()) {
     // Start syncing

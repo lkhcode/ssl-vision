@@ -14,22 +14,14 @@
 #define CAPTURE_DAHENG_H
 
 #include "captureinterface.h"
-#include <sys/time.h>
+#if defined(_WIN32) && defined(__GNUC__)
+// Galaxy's Windows GXDef.h uses an MSVC-style enum forward declaration.
+enum GX_AUTO_CONNECTION_STATUS_ENTRY : int;
+#endif
 #include <GxIAPI.h>
 #include <DxImageProc.h>
 #include <mutex>
 #include "VarTypes.h"
-
-class DahengInitManager
-{
-public:
-	static void register_capture();
-	static void unregister_capture();
-	//private:
-	static bool is_registered;
-	static GX_STATUS emStatus;
-	static int register_count;
-};
 
 class CaptureDaheng : public QObject, public CaptureInterface
 {
@@ -70,17 +62,15 @@ public:
 
 private:
 	bool is_capturing;
-	bool ignore_capture_failure;
 	GX_DEV_HANDLE camera;			   // Device handle, Pointer
-	PGX_FRAME_BUFFER* frame_buffers;   ///< Array of PGX_FRAME_BUFFER
-	uint64_t cam_acquisition_buffer_num; ///< Acquisition buffer number
-	uint32_t cam_frame_count;///< Acquisition frame count
-	uint32_t cam_frame_num; /// use in GXDQAllBufs
+#ifndef _WIN32
+	PGX_FRAME_BUFFER *frame_buffers = nullptr;
+	uint64_t cam_acquisition_buffer_num = 0;
+#endif
 	int64_t color_filter;			   // Color filter of device
 	unsigned char *rgb_image_buf;	   // Memory for RAW8toRGB24
 	unsigned char *raw8_image_buf;	   // Memory for RAW16toRAW8
 	unsigned int camera_id;			   // Camera ID
-	unsigned char *last_buf;
 
 	VarList *vars;
 	VarInt *v_camera_id;

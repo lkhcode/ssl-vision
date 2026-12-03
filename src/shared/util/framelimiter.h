@@ -28,8 +28,8 @@ public:
   //init needs to be called *once* with the desired framerate
   void init(double fps) {
     desired_fps=fps;
-    TLastDraw=timer.midtime();
-    TLastOverShoot=timer.midtime();
+    TLastDraw=0;
+    TLastOverShoot=0;
     timer.start();
     was_init=true;
   };
@@ -49,7 +49,7 @@ public:
     //Compensate for any previous sluggish Frames:
       if (TLastOverShoot > 0 && TLastOverShoot < diff) diff-=TLastOverShoot;
       if (diff > waiting) diff=waiting;
-      usleep((unsigned long)(diff*1.0E6));
+      SleepSeconds(diff);
     }
     TLastDraw=timer.midtime();
     TLastOverShoot=(TLastDraw-curtime)-diff;

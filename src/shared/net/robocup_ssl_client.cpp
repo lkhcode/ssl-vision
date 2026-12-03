@@ -48,15 +48,15 @@ bool RoboCupSSLClient::open(bool blocking) {
     return(false);
   }
 
-  Net::Address multiaddr,interface;
+  Net::Address multiaddr,localInterface;
   multiaddr.setHost(_net_address.c_str(),_port);
   if(_net_interface.length() > 0){
-    interface.setHost(_net_interface.c_str(),_port);
+    localInterface.setHost(_net_interface.c_str(),_port);
   }else{
-    interface.setAny();
+    localInterface.setAny();
   }
 
-  if(!mc.addMulticast(multiaddr,interface)) {
+  if(!mc.addMulticast(multiaddr,localInterface)) {
     fprintf(stderr,"Unable to setup UDP multicast\n");
     fflush(stderr);
     return(false);

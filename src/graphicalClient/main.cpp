@@ -27,8 +27,6 @@
 
 GLSoccerView *view;
 
-bool runApp = true;
-
 class MyThread : public QThread
 {  
 protected:
@@ -38,8 +36,8 @@ protected:
     RoboCupSSLClient client(m_port);
     client.open(false);
     SSL_WrapperPacket packet;
-    while(runApp) {
-      while (client.receive(packet)) {
+    while (!isInterruptionRequested()) {
+      while (!isInterruptionRequested() && client.receive(packet)) {
         if (packet.has_detection()) {
           SSL_DetectionFrame detection = packet.detection();
           view->updateDetection(detection);
@@ -48,7 +46,7 @@ protected:
           view->updateFieldGeometry(packet.geometry().field());
         }
       }
-      Sleep(minDuration);
+      SleepSeconds(minDuration);
     }
   }
   
@@ -62,6 +60,13 @@ private:
 
 int main(int argc, char **argv)
 {
+#ifdef _WIN32
+  QApplication::setAttribute(Qt::AA_EnableHighDpiScaling);
+#if QT_VERSION >= QT_VERSION_CHECK(5, 14, 0)
+  QApplication::setHighDpiScaleFactorRoundingPolicy(Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
+#endif
+  QApplication::setAttribute(Qt::AA_UseDesktopOpenGL);
+#endif
   QApplication app(argc, argv);
 
   QStringList arguments = QCoreApplication::arguments();
@@ -72,7 +77,7 @@ int main(int argc, char **argv)
   MyThread thread(portNumber);
   thread.start();
   int retVal = app.exec();
-  runApp = false;
+  thread.requestInterruption();
   thread.wait();
   return retVal;
 }

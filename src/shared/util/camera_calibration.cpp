@@ -1,4 +1,5 @@
 #include "camera_calibration.h"
+#include <opencv2/calib3d.hpp>
 #include <Eigen/Cholesky>
 #include <iostream>
 #include <algorithm>
@@ -595,7 +596,7 @@ void CameraParameters::calibrateExtrinsicModel(
 
   if (cal_type & FOUR_POINT_INITIAL || calib_field_points.size() < 4) {
     // Use calibration points
-    for (uint i = 0; i < p_f.size(); i++) {
+    for (std::size_t i = 0; i < p_f.size(); i++) {
       calib_field_points.emplace_back(p_f[i].x, p_f[i].y, p_f[i].z);
       calib_image_points.emplace_back(p_i[i].x, p_i[i].y);
     }
@@ -718,8 +719,8 @@ void CameraParameters::detectCalibrationCorners() {
 
   vector<cv::Point3d> points_intersection_img_undistorted;
   vector<cv::Point3d> points_intersection_field;
-  for (uint i = 0; i < lines_field.size(); i++) {
-    for (uint j = i + 1; j < lines_field.size(); j++) {
+  for (std::size_t i = 0; i < lines_field.size(); i++) {
+    for (std::size_t j = i + 1; j < lines_field.size(); j++) {
       auto line_img1 = lines_img_undistorted[i];
       auto line_img2 = lines_img_undistorted[j];
       auto line_field1 = lines_field[i];

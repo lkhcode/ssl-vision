@@ -23,22 +23,26 @@
 #define SSL_VISION_CAPTURE_VIDEO_H
 
 #include <opencv2/videoio.hpp>
+#include <optional>
 
 #include "captureinterface.h"
 
 class CaptureVideo : public CaptureInterface {
  public:
-  explicit CaptureVideo(VarList* settings);
+  explicit CaptureVideo(VarList* settings, std::optional<int> cameraIndex = std::nullopt);
+  ~CaptureVideo() override;
 
   RawImage getFrame() override;
   bool isCapturing() override;
   void releaseFrame() override;
   bool startCapture() override;
   bool stopCapture() override;
+  bool copyAndConvertFrame(const RawImage &src, RawImage &target) override;
   string getCaptureMethodName() const override;
 
  private:
-  VarString* v_cap_file;
+  VarString* v_cap_file = nullptr;
+  VarInt* v_camera_index = nullptr;
   VarBool* v_cap_upscale;
 
   cv::Mat frame;

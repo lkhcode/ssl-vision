@@ -33,6 +33,51 @@ To get all of these packages in (K)Ubuntu, run the `InstallPackagesUbuntu.sh` sc
 
 Or, in Arch Linux, run the `InstallPackagesArch.sh` script.
 
+## Build on Windows
+
+Open the **MSYS2 UCRT64** shell and install the Windows build tools and libraries:
+
+```bash
+pacman -S --needed mingw-w64-ucrt-x86_64-{gcc,cmake,ninja,qt5-base,qt5-tools,eigen3,protobuf,opencv}
+```
+
+From the repository root in the same shell, build and run:
+
+```bash
+cmake -S . -B build/windows -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$MINGW_PREFIX"
+cmake --build build/windows --target deploy_windows --parallel
+./bin/vision.exe
+```
+
+The `deploy_windows` target builds all three executables, deploys Qt 5 libraries and
+plugins with `windeployqt`, and copies the remaining runtime DLLs into `bin`.
+You can then run `.\bin\vision.exe` from an ordinary PowerShell at the repository
+root. Launching from the root lets SSL-Vision find its settings and assets.
+Use a separate build directory for each compiler and install matching libraries.
+
+For a USB webcam, select **Webcam** under **Image Capture → Capture Control → Capture Module**.
+Set **Webcam → camera index** to the device index (the first camera is usually `0`),
+then start capture. This mode uses the camera backend provided by OpenCV.
+The **Video**, **Read from files**, and **Generator** sources are also available.
+
+For industrial cameras, install the Windows **Daheng Galaxy SDK**, **Hikrobot
+MVS**, or both, including development headers, libraries, and the drivers for
+the camera interface. To build a single executable with both backends, add the
+following options to the CMake configure command before running `deploy_windows`:
+
+```bash
+cmake -S . -B build/windows -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_PREFIX_PATH="$MINGW_PREFIX" \
+  -DUSE_DAHENG=ON -DUSE_HIKMVCAM=ON
+```
+
+For SDKs installed outside their usual locations, specify the installation
+directories with `-DDAHENG_SDK_PATH=...` and `-DMVCAM_SDK_PATH=...`. The
+`deploy_windows` target copies linked SDK DLLs alongside the executables. Keep
+the installed SDKs for transport drivers and vendor configuration.
+Select **Daheng** or **HikMvCam** under **Capture Module**, configure **Camera
+ID**, then start capture. V4L, FireWire, and the other vendor backends currently
+require Linux in this project.
+
 ## Test data
 
 If you do not have a camera available and want to test or improve ssl-vision, you can use the `CaptureFromFile` capture module to play back images.
@@ -115,15 +160,17 @@ Download and install the [SDK](https://www.flir.com/products/spinnaker-sdk) and 
 
 USB 3.0 cameras are supported and tested, GigE cameras should be supported too (not tested).
 
-Download the [SDK](https://www.hikrobotics.com/en/machinevision/service/download?module=0), install it using `setup.sh` inside the package and build ssl-vision with `-DUSE_HIKMVCAM=true`
+On Linux, download the [SDK](https://www.hikrobotics.com/en/machinevision/service/download?module=0),
+run the package's `setup.sh`, and build with `-DUSE_HIKMVCAM=ON`.
 
 current tested : MVS2.1.2(Linux)
 
 ### DAHENG cameras
 
-Download the [SDK](https://www.daheng-imaging.com/downloads/softwares/), execute the `.run` file, a folder containing the SDK should appear under the current folder.
-
-Copy the sdk folder (like `Galaxy_camera`) to `/opt` folder or set `$ENV{DAHENG_SDK_PATH}` to your sdk folder.
+On Linux, download the [SDK](https://www.daheng-imaging.com/downloads/softwares/)
+and execute the `.run` file. Copy the resulting SDK folder (such as
+`Galaxy_camera`) to `/opt` or set the
+`DAHENG_SDK_PATH` environment variable to the SDK folder.
 
 Build the ssl-vision with `-DUSE_DAHENG=true`
 

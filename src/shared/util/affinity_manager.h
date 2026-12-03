@@ -24,6 +24,7 @@
 #include <stdio.h>
 #include <string.h>
 #include <vector>
+#ifdef __linux__
 #include <unistd.h>
 #include <asm/unistd.h>
 #include <syscall.h>
@@ -31,6 +32,7 @@
 #include "pthread.h"
 #define DT_LOCK pthread_mutex_lock((pthread_mutex_t*)_mutex);
 #define DT_UNLOCK pthread_mutex_unlock((pthread_mutex_t*)_mutex);
+#endif
 
 using namespace std;
 
@@ -38,6 +40,7 @@ using namespace std;
 	@author Stefan Zickler
 */
 class AffinityManager{
+#ifdef __linux__
 public:
   class PhysicalCore {
     public:
@@ -54,6 +57,7 @@ protected:
     int max_cpu_id;
     int parseFileUpTo(FILE * f, char * output, int len, char end);
     void parseCpuInfo();
+#endif
 public:
 
     void demandCore(int core);

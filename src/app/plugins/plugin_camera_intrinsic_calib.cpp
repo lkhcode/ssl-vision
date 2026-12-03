@@ -1,6 +1,7 @@
 #include "plugin_camera_intrinsic_calib.h"
 
-#include <dirent.h>
+#include <QDir>
+#include <opencv2/calib3d.hpp>
 
 #include <chrono>
 #include <iostream>
@@ -219,7 +220,7 @@ bool PluginCameraIntrinsicCalibrationWorker::addChessboard(const Chessboard *che
   // Check if there is a similar sample already
   for (const auto &img_points : this->image_points) {
     double sq_diff_sum = 0;
-    for (uint i = 0; i < img_points.size(); i++) {
+    for (std::size_t i = 0; i < img_points.size(); i++) {
       double diff = cv::norm(img_points[i] - chessboard->corners[i]);
       sq_diff_sum += diff * diff;
     }
@@ -356,7 +357,8 @@ void ImageStorage::saveImages() {
 }
 
 void ImageStorage::saveImage(cv::Mat &image) const {
-  long t_now = (long)(GetTimeSec() * 1e9);
+  const auto elapsed = std::chrono::system_clock::now().time_since_epoch();
+  const qint64 t_now = std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count();
   QString num = QString::number(t_now);
   QString filename = QString(image_dir->getString().c_str()) + "/" + num + ".png";
   cv::imwrite(filename.toStdString(), image);
@@ -371,20 +373,18 @@ static bool hasEnding (std::string const &fullString, std::string const &ending)
 }
 
 void ImageStorage::readImages(std::vector<cv::Mat> &images) const {
-  DIR *dp;
-  if ((dp = opendir(image_dir->getString().c_str())) == nullptr) {
+  const QDir dir(QString::fromStdString(image_dir->getString()));
+  if (image_dir->getString().empty() || !dir.exists() || !dir.isReadable()) {
     std::cerr << "Failed to open directory: " << image_dir->getString() << std::endl;
     return;
   }
-  struct dirent *dirp;
   std::list<std::string> imgs_to_load(0);
-  while ((dirp = readdir(dp))) {
-    std::string file_name(dirp->d_name);
-    if (file_name[0] != '.' && hasEnding(file_name, ".png")) {  // not a hidden file or one of '..' or '.'
-      imgs_to_load.push_back(image_dir->getString() + "/" + file_name);
+  for (const QFileInfo &entry : dir.entryInfoList(QDir::Files)) {
+    const auto file_name = entry.fileName().toStdString();
+    if (file_name.front() != '.' && hasEnding(file_name, ".png")) {
+      imgs_to_load.push_back(entry.filePath().toStdString());
     }
   }
-  closedir(dp);
 
   imgs_to_load.sort();
   for (const auto &currentImage : imgs_to_load) {

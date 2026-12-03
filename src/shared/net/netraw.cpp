@@ -1,17 +1,32 @@
-#include <sys/types.h>
-#include <sys/socket.h>
-#include <sys/poll.h>
-
-#include <stdio.h>
-#include <netdb.h>
-#include <unistd.h>
-#include <fcntl.h>
-
-#include "util.h"
-
 #include "netraw.h"
 
+#ifdef _WIN32
+#include <ws2tcpip.h>
+#else
+#include <netdb.h>
+#include <poll.h>
+#include <unistd.h>
+#include <fcntl.h>
+#endif
+
 namespace Net{
+
+#ifdef _WIN32
+namespace {
+struct Winsock {
+  WSADATA data{};
+  const int status = WSAStartup(MAKEWORD(2, 2), &data);
+  ~Winsock() {
+    if (status == 0) WSACleanup();
+  }
+};
+
+bool winsockReady() {
+  static const Winsock winsock;
+  return winsock.status == 0;
+}
+}  // namespace
+#endif
 
 //====================================================================//
 //  Net::Address: Network address class
@@ -20,37 +35,34 @@ namespace Net{
 
 bool Address::setHost(const char *hostname,int port)
 {
-  // printf("%s %d\n",hostname,port);
-  addrinfo *res = NULL;
-  getaddrinfo(hostname,NULL,NULL,&res);
-  if(!res) return(false);
+#ifdef _WIN32
+  if (!winsockReady()) return false;
+#endif
+  addrinfo hints{};
+  hints.ai_family = AF_INET;
+  hints.ai_socktype = SOCK_DGRAM;
+  addrinfo *res = nullptr;
+  if (getaddrinfo(hostname, nullptr, &hints, &res) != 0) return false;
 
-  mzero(addr);
-  addr_len = res->ai_addrlen;
-  memcpy(&addr,res->ai_addr,addr_len);
-
-  // set port for internet sockets
-  sockaddr_in *sockname = (sockaddr_in*)(&addr);
-  if(sockname->sin_family == AF_INET){
-    sockname->sin_port = htons(port);
-  }else{
-    // TODO: any way to set port in general?
-  }
-
+  sockaddr_in sockname = *reinterpret_cast<const sockaddr_in *>(res->ai_addr);
   freeaddrinfo(res);
-  return(true);
+  sockname.sin_port = htons(port);
+  addr_len = sizeof(sockname);
+  memcpy(&addr, &sockname, addr_len);
+  return true;
 }
 
 void Address::setAny(int port)
 {
-  mzero(addr);
-  sockaddr_in *s = (sockaddr_in*)(&addr);
-  s->sin_addr.s_addr = htonl(INADDR_ANY);
-  s->sin_port = htons(port);
-  addr_len = sizeof(sockaddr_in);
+  sockaddr_in sockname{};
+  sockname.sin_family = AF_INET;
+  sockname.sin_addr.s_addr = htonl(INADDR_ANY);
+  sockname.sin_port = htons(port);
+  addr_len = sizeof(sockname);
+  memcpy(&addr, &sockname, addr_len);
 }
 
-in_addr_t Address::getInAddr() const
+std::uint32_t Address::getInAddr() const
 {
   const sockaddr_in *s = (sockaddr_in*)(&addr);
   return(s->sin_addr.s_addr);
@@ -82,16 +94,26 @@ void Address::print(FILE *out) const
 
 bool UDP::open(int port, bool share_port_for_multicasting, bool multicast_include_localhost, bool blocking)
 {
-  const int TTL = 32;
-  
-  // open the socket
-  if(fd >= 0) ::close(fd);
-  fd = socket(PF_INET, SOCK_DGRAM, 0);
+  close();
+#ifdef _WIN32
+  if (!winsockReady()) return false;
+#endif
+  fd = socket(AF_INET, SOCK_DGRAM, 0);
+  if (!isOpen()) return false;
 
-  // set socket as non-blocking
-  int flags = fcntl(fd, F_GETFL, 0);
-  if(flags < 0) flags = 0;
-  fcntl(fd, F_SETFL, flags | (blocking ? 0 : O_NONBLOCK));
+  if (!blocking) {
+#ifdef _WIN32
+    u_long nonblocking = 1;
+    const bool configured = ioctlsocket(fd, FIONBIO, &nonblocking) == 0;
+#else
+    const int flags = fcntl(fd, F_GETFL, 0);
+    const bool configured = flags >= 0 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0;
+#endif
+    if (!configured) {
+      close();
+      return false;
+    }
+  }
 
   if (share_port_for_multicasting) {
     int reuse=1;
@@ -113,21 +135,24 @@ bool UDP::open(int port, bool share_port_for_multicasting, bool multicast_includ
         fflush(stderr);
     }
   }
-	// sets the TTL value so routing of the packet is possible, if needed.
-  int ret = setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL, &TTL, sizeof(TTL));
+  const int ttl = 32;
+  int ret = setsockopt(fd, IPPROTO_IP, IP_MULTICAST_TTL,
+                       reinterpret_cast<const char *>(&ttl), sizeof(ttl));
   if(ret != 0)
   {
     printf("ERROR %d WHEN SETTING IP_MULTICAST_TTL\n", ret);
+    close();
     return false;
   }
 
   // bind socket to port if nonzero
   if(port != 0){
-    sockaddr_in sockname;
-    sockname.sin_family = AF_INET;
-    sockname.sin_addr.s_addr = htonl(INADDR_ANY);
-    sockname.sin_port = htons(port);
-    bind(fd,(struct sockaddr*)(&sockname),sizeof(sockname));
+    Address bindAddress;
+    bindAddress.setAny(port);
+    if (bind(fd, &bindAddress.addr, bindAddress.addr_len) != 0) {
+      close();
+      return false;
+    }
   }
 
 
@@ -142,28 +167,29 @@ bool UDP::open(int port, bool share_port_for_multicasting, bool multicast_includ
   return(true);
 }
 
-bool UDP::addMulticast(const Address &multiaddr,const Address &interface)
+bool UDP::addMulticast(const Address &multiaddr,const Address &localInterface)
 {
   static const bool debug = false;
   struct ip_mreq imreq;
   imreq.imr_multiaddr.s_addr = multiaddr.getInAddr();
-  imreq.imr_interface.s_addr = interface.getInAddr();
+  imreq.imr_interface.s_addr = localInterface.getInAddr();
 
   if(debug){
     printf("0x%08X 0x%08X\n",
-           (unsigned)interface.getInAddr(),
+           (unsigned)localInterface.getInAddr(),
            (unsigned)INADDR_ANY);
   }
 
   int ret = setsockopt(fd, IPPROTO_IP, IP_ADD_MEMBERSHIP,
-                       &imreq, sizeof(imreq));
+                       reinterpret_cast<const char *>(&imreq), sizeof(imreq));
   if(debug) printf("ret=%d\n",ret);
   if(ret != 0)
     return false;
     
   //set multicast output interface
   ret = setsockopt(fd, IPPROTO_IP, IP_MULTICAST_IF,
-                   &imreq.imr_interface.s_addr, sizeof(imreq.imr_interface.s_addr));
+                   reinterpret_cast<const char *>(&imreq.imr_interface),
+                   sizeof(imreq.imr_interface));
   if(debug) printf("ret=%d\n",ret);
 
   return(ret == 0);
@@ -171,8 +197,14 @@ bool UDP::addMulticast(const Address &multiaddr,const Address &interface)
 
 void UDP::close()
 {
-  if(fd >= 0) ::close(fd);
-  fd = -1;
+  if (isOpen()) {
+#ifdef _WIN32
+    closesocket(fd);
+#else
+    ::close(fd);
+#endif
+  }
+  fd = InvalidSocket;
 
   sent_packets = 0;
   sent_bytes   = 0;
@@ -182,7 +214,7 @@ void UDP::close()
 
 bool UDP::send(const void *data,int length,const Address &dest)
 {
-  int len = sendto(fd,data,length,0,&dest.addr,dest.addr_len);
+  int len = sendto(fd,static_cast<const char *>(data),length,0,&dest.addr,dest.addr_len);
 
   if(len > 0){
     sent_packets++;
@@ -195,7 +227,7 @@ bool UDP::send(const void *data,int length,const Address &dest)
 int UDP::recv(void *data,int length,Address &src)
 {
   src.addr_len = sizeof(src.addr);
-  int len = recvfrom(fd,data,length,0,&src.addr,&src.addr_len);
+  int len = recvfrom(fd,static_cast<char *>(data),length,0,&src.addr,&src.addr_len);
 
   if(len > 0){
     recv_packets++;
@@ -207,12 +239,14 @@ int UDP::recv(void *data,int length,Address &src)
 
 bool UDP::wait(int timeout_ms) const
 {
-  pollfd pfd;
-  pfd.fd = fd;
-  pfd.events = POLLIN;
-  pfd.revents = 0;
-
-  return(poll(&pfd,1,timeout_ms) == 1);
+  if (!isOpen()) return false;
+  pollfd pfd{fd, POLLIN, 0};
+#ifdef _WIN32
+  const int ready = WSAPoll(&pfd, 1, timeout_ms);
+#else
+  const int ready = poll(&pfd, 1, timeout_ms);
+#endif
+  return ready > 0 && (pfd.revents & POLLIN) != 0;
 }
 
 }; // namespace Net

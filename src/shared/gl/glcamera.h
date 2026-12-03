@@ -21,7 +21,7 @@
 
 #ifndef GLCAMERA_H
 #define GLCAMERA_H
-#include "GL/gl.h"
+#include <QtGui/qopengl.h>
 #include "globject.h"
 #include "geometry.h"
 #include <cmath>

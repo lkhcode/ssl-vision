@@ -24,15 +24,15 @@
 #ifndef __TIMER_H__
 #define __TIMER_H__
 
-#include <sys/types.h>
-#include <signal.h>
-#include <unistd.h>
+#include <chrono>
+#include <thread>
 #include <stdint.h>
 #include <stdio.h>
-
-#include <sys/time.h>
 #include <time.h>
 
+#if defined(_MSC_VER) && (defined(_M_IX86) || defined(_M_X64))
+#include <intrin.h>
+#endif
 
 /*!
   \class Timer
@@ -40,28 +40,25 @@
   \author  James R. Bruce, (C) 1999-2002
 */
 class Timer{
-  timeval tv1,tv2;
+  using Clock = std::chrono::steady_clock;
+  Clock::time_point tv1, tv2;
 public:
-  void start()  {gettimeofday(&tv1,NULL);}
-  void stop()   {gettimeofday(&tv2,NULL);}
+  void start()  {tv1 = Clock::now();}
+  void stop()   {tv2 = Clock::now();}
   void end()    {stop();}
-  double time() {return((tv2.tv_sec - tv1.tv_sec) +
-                        (tv2.tv_usec - tv1.tv_usec) * 1.0E-6);}
+  double time() {return std::chrono::duration<double>(tv2 - tv1).count();}
   double timeMSec() {return(time() * 1.0E3);}
   double timeUSec() {return(time() * 1.0E6);}
 
   double interval(){
     double t;
-    gettimeofday(&tv2,NULL);
+    stop();
     t = time();
     tv1 = tv2;
     return(t);
   }
   double midtime() {
-    timeval tmp;
-    gettimeofday(&tmp,NULL);
-    return((tmp.tv_sec - tv1.tv_sec) +
-                        (tmp.tv_usec - tv1.tv_usec) * 1.0E-6);
+    return std::chrono::duration<double>(Clock::now() - tv1).count();
   }
 };
 
@@ -72,7 +69,7 @@ public:
   \author  James R. Bruce, (C) 1999-2002
 */
 class AccumulativeTimer{
-  timeval tv1,tv2;
+  Timer timer;
   double total;
 public:
   AccumulativeTimer() {
@@ -81,32 +78,24 @@ public:
   void clear() {
     total=0.0;
   }
-  void start()  {gettimeofday(&tv1,NULL);}
+  void start()  {timer.start();}
   void stop()   {
-    gettimeofday(&tv2,NULL);
+    timer.stop();
     total+=time();
   }
   double getTotal() {
     return total;
   }
   void end()    {stop();}
-  double time() {return((tv2.tv_sec - tv1.tv_sec) +
-                        (tv2.tv_usec - tv1.tv_usec) * 1.0E-6);}
+  double time() {return timer.time();}
   double timeMSec() {return(time() * 1.0E3);}
   double timeUSec() {return(time() * 1.0E6);}
 
   double interval(){
-    double t;
-    gettimeofday(&tv2,NULL);
-    t = time();
-    tv1 = tv2;
-    return(t);
+    return timer.interval();
   }
   double midtime() {
-    timeval tmp;
-    gettimeofday(&tmp,NULL);
-    return((tmp.tv_sec - tv1.tv_sec) +
-                        (tmp.tv_usec - tv1.tv_usec) * 1.0E-6);
+    return timer.midtime();
   }
 };
 
@@ -134,6 +123,10 @@ typedef uint64_t cycle64_t;
 
 #endif
 
+#if defined(_MSC_VER) && (defined(_M_IX86) || defined(_M_X64))
+#define get_cycle(cnt) ((cnt) = static_cast<cycle_t>(__rdtsc()))
+#define get_cycle64(cnt) ((cnt) = __rdtsc())
+#endif
 
 // The following is untested
 #ifdef Apertos
@@ -143,34 +136,23 @@ typedef uint64_t cycle64_t;
 
 inline unsigned GetTimeUSec()
 {
-#ifdef Apertos
-  struct SystemTime time;
-  GetSystemTime(&time);
-  return(time.seconds*1000000 + time.useconds);
-#else
-  timeval tv;
-  gettimeofday(&tv,NULL);
-  return(tv.tv_sec*1000000 + tv.tv_usec);
-#endif
+  const auto elapsed = std::chrono::system_clock::now().time_since_epoch();
+  return static_cast<unsigned>(std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count());
 }
 
 inline double GetTimeSec()
 {
-#ifdef Apertos
-  struct SystemTime time;
-  GetSystemTime(&time);
-  return((double)time.seconds + time.useconds*(1.0E-6));
-#else
-  timeval tv;
-  gettimeofday(&tv,NULL);
-  return((double)tv.tv_sec + tv.tv_usec*(1.0E-6));
-#endif
+  return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
 }
 
 inline void GetDate(struct tm &date)
 {
   time_t t = time(NULL);
+#ifdef _WIN32
+  localtime_s(&date, &t);
+#else
   localtime_r(&t,&date);
+#endif
 }
 
 // returns CPU clock rate in MHz
@@ -180,6 +162,7 @@ double GetCPUClockRateMHz();
 double GetCPUClockPeriod();
 
 
+#ifdef get_cycle
 class CycleTimer{
   cycle_t c1,c2;
   static double cpu_period;
@@ -221,10 +204,11 @@ void StageCycleTimer<num>::print(FILE *out)
     }
   }
 }
+#endif
 
-inline void Sleep(double sec)
+inline void SleepSeconds(double sec)
 {
-  usleep((int)(sec * 1E6));
+  std::this_thread::sleep_for(std::chrono::duration<double>(sec));
 }
 
 class FunctionTimer{
@@ -237,6 +221,7 @@ public:
     {timer.stop(); printf("%s: %0.3f\n",fname,timer.timeMSec());}
 };
 
+#ifdef get_cycle
 class FunctionCycleTimer{
   const char *fname;
   CycleTimer timer;
@@ -246,5 +231,6 @@ public:
   ~FunctionCycleTimer()
     {timer.stop(); printf("%s: %0.3f\n",fname,timer.timeMSec());}
 };
+#endif
 
 #endif

@@ -160,8 +160,8 @@ foreach (file ${PROTO_FILES})
 	set (proto_file ${file}.proto)
 
 	add_custom_command(OUTPUT ${cc_file} ${h_file}
-			COMMAND protoc --cpp_out=${PROJECT_BINARY_DIR} --proto_path=${PROTO_PATH} ${PROTO_PATH}/${proto_file}
-			DEPENDS ${PROTO_PATH}/${proto_file}
+			COMMAND protobuf::protoc --cpp_out=${PROJECT_BINARY_DIR} --proto_path=${PROTO_PATH} ${PROTO_PATH}/${proto_file}
+			DEPENDS protobuf::protoc ${PROTO_PATH}/${proto_file}
 			VERBATIM
 	)
 

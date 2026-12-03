@@ -25,7 +25,9 @@
 #include "capturedc1394v2.h"
 #endif
 #include "capturefromfile.h"
+#ifdef V4L
 #include "capturev4l.h"
+#endif
 #include "capture_generator.h"
 #include "capture_splitter.h"
 #include <QThread>
@@ -85,6 +87,9 @@ protected:
   CaptureInterface * captureFlycap = nullptr;
   CaptureInterface * captureFiles = nullptr;
   CaptureInterface * captureVideo = nullptr;
+#ifdef _WIN32
+  CaptureInterface * captureWebcam = nullptr;
+#endif
   CaptureInterface * captureGenerator = nullptr;
   CaptureInterface * captureBasler = nullptr;
   CaptureInterface * captureSpinnaker = nullptr;

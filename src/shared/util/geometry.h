@@ -31,6 +31,7 @@
 
 #include "gvector.h"
 #include "geomalgo.h"
+#include <cstdint>
 
 typedef GVector::vector2d<double> vector2d;
 typedef GVector::vector3d<double> vector3d;
