@@ -22,6 +22,7 @@
 #ifndef VARTRIGGER_H_
 #define VARTRIGGER_H_
 #include "primitives/VarType.h"
+#include <QCoreApplication>
 #include <QPushButton>
 
 namespace VarTypes {
@@ -126,13 +127,15 @@ namespace VarTypes {
       (void)delegate;
       (void)option;
       QPushButton * tmp=new QPushButton(parent);
-      tmp->setText(QString::fromStdString(label));
+      tmp->setText(QCoreApplication::translate("VarTypes", label.c_str()));
       connect(tmp,SIGNAL(clicked()),this,SLOT(trigger()));
       return tmp;
     }
     virtual void setEditorData(const VarItemDelegate * delegate, QWidget *editor) const {
       (void)delegate;
-      (void)editor;
+      if (auto *btn = qobject_cast<QPushButton *>(editor)) {
+        btn->setText(QCoreApplication::translate("VarTypes", label.c_str()));
+      }
     }
     virtual void setModelData(const VarItemDelegate * delegate, QWidget *editor) {
       (void)delegate;

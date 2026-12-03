@@ -50,6 +50,7 @@ namespace VarTypes {
     VarTreeModel();
     virtual ~VarTreeModel();
     void updateHeader();
+    void retranslateUi();
     void setRootItems(vector<VarType *> items);
     void setRootItem(VarType * item);
     virtual const QStandardItem * itemPrototype () const;

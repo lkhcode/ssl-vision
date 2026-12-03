@@ -21,6 +21,7 @@
 #define VARTREEVIEW_H_
 #include <QObject>
 #include <QWidget>
+#include <QEvent>
 #include <QTreeView>
 #include <QVBoxLayout>
 #include <QLineEdit>
@@ -52,6 +53,7 @@ namespace VarTypes {
     VarItemDelegate * delegate;
     VarTreeModel * model;
     QVBoxLayout * l;
+    void changeEvent(QEvent * event) override;
   protected slots:
     void newItemChecksRows(const QModelIndex & parent, int start, int end);
     void checkDataChanged ( const QModelIndex & topLeft, const QModelIndex & bottomRight );
@@ -59,6 +61,7 @@ namespace VarTypes {
     void setModel(VarTreeModel * tmodel);
     VarTreeView(VarTreeModel * tmodel=0);
     virtual ~VarTreeView();
+    void retranslateUi();
     void fitColumns(); //fit columns to data
     void expandAndFocus(VarType * search); //will focus on and expand an item, if it exists
   public slots:

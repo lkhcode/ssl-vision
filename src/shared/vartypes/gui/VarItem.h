@@ -60,6 +60,7 @@ public:
   VarItem(VarType * _dt, const VarTreeViewOptions * _opts, GuiColumnFlag myflags);
   virtual ~VarItem();
   void update(VarType * _dt, const VarTreeViewOptions * _opts, GuiColumnFlag myflags);
+  static void refreshTree(QStandardItem * node);
   virtual int type() const;
 friend class VarTreeModel;
 

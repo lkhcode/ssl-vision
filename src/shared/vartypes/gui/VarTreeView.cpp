@@ -18,7 +18,33 @@
   \author  Stefan Zickler, (C) 2008
 */
 #include "VarTreeView.h"
+#include <QCoreApplication>
+
 namespace VarTypes {
+  namespace {
+    void refreshPersistentEditors(QTreeView * tw, VarTreeModel * model, VarItemDelegate * delegate, QStandardItem * node) {
+      if (tw == nullptr || model == nullptr || node == nullptr) return;
+      int rows = node->rowCount();
+      for (int i = 0; i < rows; ++i) {
+        QStandardItem * col0 = node->child(i, 0);
+        QStandardItem * col1 = node->child(i, 1);
+        if (col1 != nullptr) {
+          QModelIndex col1Index = col1->index();
+          QWidget * editor = tw->indexWidget(col1Index);
+          if (editor != nullptr && col1->type() == VarItem::VarItemTypeNumber) {
+            VarItem * item = static_cast<VarItem *>(col1);
+            if (item->getVarType() != nullptr) {
+              item->getVarType()->setEditorData(delegate, editor);
+            }
+          }
+        }
+        if (col0 != nullptr) {
+          refreshPersistentEditors(tw, model, delegate, col0);
+        }
+      }
+    }
+  }
+
   VarTreeView::VarTreeView(VarTreeModel * tmodel) {
     model=tmodel;
     tw=new QTreeView();
@@ -31,6 +57,7 @@ namespace VarTypes {
     tw->setEditTriggers(tw->editTriggers() | QAbstractItemView::CurrentChanged);
     if (tmodel!=0) setModel(tmodel);
     search_edit = new QLineEdit(this);
+    search_edit->setPlaceholderText(QCoreApplication::translate("VarTypes", "Search settings..."));
     l = new QVBoxLayout();
     setLayout(l);
     l->addWidget(tw);
@@ -134,6 +161,23 @@ namespace VarTypes {
     
   }*/
   
+  void VarTreeView::changeEvent(QEvent * event) {
+    if (event != nullptr && event->type() == QEvent::LanguageChange) {
+      retranslateUi();
+    }
+    QWidget::changeEvent(event);
+  }
+
+  void VarTreeView::retranslateUi() {
+    if (search_edit != nullptr) {
+      search_edit->setPlaceholderText(QCoreApplication::translate("VarTypes", "Search settings..."));
+    }
+    if (model != nullptr) {
+      model->retranslateUi();
+      refreshPersistentEditors(tw, model, delegate, model->invisibleRootItem());
+    }
+  }
+
   void VarTreeView::fitColumns() {
     tw->resizeColumnToContents(0);
     tw->resizeColumnToContents(1);

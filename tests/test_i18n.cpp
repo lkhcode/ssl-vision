@@ -1,11 +1,21 @@
+#include <QApplication>
 #include <QCoreApplication>
+#include <QDir>
+#include <QFile>
+#include <QLineEdit>
 #include <QLocale>
+#include <QPushButton>
 #include <QSettings>
 #include <QString>
+#include <QTreeView>
 
 #include <cstdio>
 #include <cstdlib>
 
+#include "VarTreeModel.h"
+#include "VarTreeView.h"
+#include "VarTypes.h"
+#include "VarXML.h"
 #include "language_manager.h"
 
 namespace {
@@ -130,10 +140,11 @@ void testRuntimeSwitchingAndPersistence() {
 
   int signalCount = 0;
   Language lastSignalLang = Language::English;
-  QObject::connect(&mgr, &LanguageManager::languageChanged, [&](Language lang) {
-    ++signalCount;
-    lastSignalLang = lang;
-  });
+  const QMetaObject::Connection conn =
+      QObject::connect(&mgr, &LanguageManager::languageChanged, [&](Language lang) {
+        ++signalCount;
+        lastSignalLang = lang;
+      });
 
   // Start in English via initialize("en") (persist=false)
   mgr.initialize(QStringLiteral("en"));
@@ -186,6 +197,8 @@ void testRuntimeSwitchingAndPersistence() {
   CHECK(mgr.currentLanguage() == Language::English);
   CHECK(QCoreApplication::translate("MainWindow", "Language") == QStringLiteral("Language"));
 
+  QObject::disconnect(conn);
+
   // Cleanup test settings
   {
     QSettings s(testOrg, testApp);
@@ -194,15 +207,116 @@ void testRuntimeSwitchingAndPersistence() {
   }
 }
 
+void testVarTreeTranslationAndXmlInvariance() {
+  auto &mgr = LanguageManager::instance();
+  mgr.setLanguage(Language::English, false);
+  QCoreApplication::processEvents();
+
+  VarTypes::VarList root("Vision System");
+  auto *trigger = new VarTypes::VarTrigger("Save Settings", "Save Settings!");
+  auto *thread0 = new VarTypes::VarList("Thread 0");
+  root.addChild(trigger);
+  root.addChild(thread0);
+
+  VarTypes::VarTreeModel model;
+  VarTypes::VarTreeView view(&model);
+  model.setRootItem(&root);
+
+  QTreeView *tw = view.findChild<QTreeView *>();
+  CHECK(tw != nullptr);
+
+  QStandardItem *rootItem = model.invisibleRootItem()->child(0, 0);
+  CHECK(rootItem != nullptr);
+  QStandardItem *triggerCol0 = rootItem->child(0, 0);
+  QStandardItem *triggerCol1 = rootItem->child(0, 1);
+  QStandardItem *thread0Col0 = rootItem->child(1, 0);
+  CHECK(triggerCol0 != nullptr);
+  CHECK(triggerCol1 != nullptr);
+  CHECK(thread0Col0 != nullptr);
+
+  if (tw != nullptr && triggerCol1 != nullptr) {
+    if (tw->indexWidget(triggerCol1->index()) == nullptr) {
+      tw->openPersistentEditor(triggerCol1->index());
+    }
+  }
+  QPushButton *triggerBtn =
+      (tw != nullptr && triggerCol1 != nullptr)
+          ? qobject_cast<QPushButton *>(tw->indexWidget(triggerCol1->index()))
+          : nullptr;
+  CHECK(triggerBtn != nullptr);
+
+  QLineEdit *searchEdit = view.findChild<QLineEdit *>();
+  CHECK(searchEdit != nullptr);
+
+  // Switch to Chinese Simplified
+  CHECK(mgr.setLanguage(Language::ChineseSimplified, false));
+  QCoreApplication::processEvents();
+
+  CHECK(model.horizontalHeaderItem(0) != nullptr &&
+        model.horizontalHeaderItem(0)->text() == QString::fromUtf8("变量"));
+  CHECK(model.horizontalHeaderItem(1) != nullptr &&
+        model.horizontalHeaderItem(1)->text() == QString::fromUtf8("值"));
+
+  CHECK(rootItem->text() == QString::fromUtf8("视觉系统"));
+  CHECK(root.getName() == "Vision System");
+  CHECK(triggerCol0->text() == QString::fromUtf8("保存设置"));
+  CHECK(trigger->getName() == "Save Settings");
+  CHECK(thread0Col0->text() == QStringLiteral("Thread 0"));
+  CHECK(thread0->getName() == "Thread 0");
+
+  CHECK(triggerBtn != nullptr && triggerBtn->text() == QString::fromUtf8("保存设置"));
+  CHECK(trigger->getLabel() == "Save Settings!");
+
+  CHECK(searchEdit != nullptr &&
+        searchEdit->placeholderText() == QString::fromUtf8("搜索设置..."));
+
+  // Bilingual search: both English key and translated Chinese display name find root
+  QList<VarTypes::VarItem *> enHits = model.findItems(QStringLiteral("Vision"), false);
+  QList<VarTypes::VarItem *> zhHits = model.findItems(QString::fromUtf8("视觉"), false);
+  CHECK(enHits.size() == 1 && enHits[0]->getVarType() == &root);
+  CHECK(zhHits.size() == 1 && zhHits[0]->getVarType() == &root);
+
+  // XML invariance check while in Chinese
+  const QString tmpXmlPath =
+      QDir::temp().filePath(QStringLiteral("ssl_vision_test_i18n_vartree.xml"));
+  QFile::remove(tmpXmlPath);
+  VarTypes::VarXML::write(&root, tmpXmlPath.toStdString());
+  {
+    QFile xmlFile(tmpXmlPath);
+    CHECK(xmlFile.open(QIODevice::ReadOnly | QIODevice::Text));
+    const QString xmlContent = QString::fromUtf8(xmlFile.readAll());
+    CHECK(xmlContent.contains(QStringLiteral("name='Vision System'")) ||
+          xmlContent.contains(QStringLiteral("name=\"Vision System\"")));
+    CHECK(xmlContent.contains(QStringLiteral("name='Save Settings'")) ||
+          xmlContent.contains(QStringLiteral("name=\"Save Settings\"")));
+  }
+  QFile::remove(tmpXmlPath);
+
+  // Switch back to English
+  CHECK(mgr.setLanguage(Language::English, false));
+  QCoreApplication::processEvents();
+
+  CHECK(model.horizontalHeaderItem(0) != nullptr &&
+        model.horizontalHeaderItem(0)->text() == QStringLiteral("Variable"));
+  CHECK(model.horizontalHeaderItem(1) != nullptr &&
+        model.horizontalHeaderItem(1)->text() == QStringLiteral("Value"));
+  CHECK(rootItem->text() == QStringLiteral("Vision System"));
+  CHECK(triggerCol0->text() == QStringLiteral("Save Settings"));
+  CHECK(triggerBtn != nullptr && triggerBtn->text() == QStringLiteral("Save Settings!"));
+  CHECK(searchEdit != nullptr &&
+        searchEdit->placeholderText() == QStringLiteral("Search settings..."));
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
-  QCoreApplication app(argc, argv);
+  QApplication app(argc, argv);
 
   testParseLanguageCode();
   testDetectSystemLanguage();
   testResolveStartupLanguage();
   testRuntimeSwitchingAndPersistence();
+  testVarTreeTranslationAndXmlInvariance();
 
   if (g_failures == 0) {
     std::printf("ALL test_i18n CHECKS PASSED\n");

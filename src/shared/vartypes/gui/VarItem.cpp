@@ -18,6 +18,7 @@
   \author  Stefan Zickler, (C) 2008
 */
 #include "VarItem.h"
+#include <QCoreApplication>
 
 namespace VarTypes {
   
@@ -63,8 +64,9 @@ namespace VarTypes {
     if (dt!=0) {
     setEnabled(! dt->areFlagsSet(VARTYPE_FLAG_READONLY));
       if (areColFlagsSet(colflags,GUI_COLUMN_FLAG_TREE_NODE)) {
-        setText(QString::fromStdString(dt->getName()));
-        setToolTip(QString::fromStdString(dt->getName()) + " (" + QString::fromStdString(dt->getTypeName()) + ")");
+        const QString displayName = QCoreApplication::translate("VarTypes", dt->getName().c_str());
+        setText(displayName);
+        setToolTip(displayName + " (" + QString::fromStdString(dt->getTypeName()) + ")");
         if (dt->getType() == VARTYPE_ID_LIST) {
           setIcon(QIcon(":/icons/vartypes/list.png"));
         } else if (dt->getType() == VARTYPE_ID_EXTERNAL) {
@@ -130,6 +132,26 @@ namespace VarTypes {
     }
   }
   
+  void VarItem::refreshTree(QStandardItem * node) {
+    if (node == nullptr) return;
+    int rows = node->rowCount();
+    int cols = node->columnCount();
+    for (int i = 0; i < rows; ++i) {
+      for (int j = 0; j < cols; ++j) {
+        QStandardItem * child = node->child(i, j);
+        if (child != nullptr && child->type() == VarItem::VarItemTypeNumber) {
+          VarItem * item = static_cast<VarItem *>(child);
+          if (item->getVarType() != nullptr) {
+            item->update(item->getVarType(), item->opts, item->colflags);
+          }
+        }
+        if (j == 0 && child != nullptr) {
+          refreshTree(child);
+        }
+      }
+    }
+  }
+
   VarType * VarItem::getVarType() {
     return dt;
   }

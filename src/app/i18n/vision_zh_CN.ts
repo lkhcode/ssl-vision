@@ -18,5 +18,21 @@
         <source>Value</source>
         <translation>值</translation>
     </message>
+    <message>
+        <source>Vision System</source>
+        <translation>视觉系统</translation>
+    </message>
+    <message>
+        <source>Save Settings</source>
+        <translation>保存设置</translation>
+    </message>
+    <message>
+        <source>Save Settings!</source>
+        <translation>保存设置</translation>
+    </message>
+    <message>
+        <source>Search settings...</source>
+        <translation>搜索设置...</translation>
+    </message>
 </context>
 </TS>

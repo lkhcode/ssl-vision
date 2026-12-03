@@ -18,8 +18,32 @@
   \author  Stefan Zickler, (C) 2008
 */
 #include "VarTreeModel.h"
+#include <QCoreApplication>
 
 namespace VarTypes {
+
+  namespace {
+    void findItemsRecursive(QStandardItem * node, const QString & text, Qt::CaseSensitivity cs, QList<VarItem *> & result) {
+      if (node == nullptr) return;
+      int rows = node->rowCount();
+      for (int i = 0; i < rows; ++i) {
+        QStandardItem * child = node->child(i, 0);
+        if (child != nullptr && child->type() == VarItem::VarItemTypeNumber) {
+          VarItem * item = static_cast<VarItem *>(child);
+          bool matched = item->text().contains(text, cs);
+          if (!matched && item->getVarType() != nullptr) {
+            matched = QString::fromStdString(item->getVarType()->getName()).contains(text, cs);
+          }
+          if (matched) {
+            result.append(item);
+          }
+        }
+        if (child != nullptr) {
+          findItemsRecursive(child, text, cs, result);
+        }
+      }
+    }
+  }
   
   VarTreeModel::VarTreeModel() : QStandardItemModel()
   {
@@ -50,9 +74,9 @@ namespace VarTypes {
     for (unsigned int i = 0;i<v.size();i++) {
       QStandardItem * head=new QStandardItem();
       if ((v[i] & (GUI_COLUMN_FLAG_TEXT_LABEL)) != 0) {
-        head->setText("Variable");
+        head->setText(QCoreApplication::translate("VarTypes", "Variable"));
       } else if ((v[i] & (GUI_COLUMN_FLAG_TEXT_VALUE)) != 0) {
-        head->setText("Value");
+        head->setText(QCoreApplication::translate("VarTypes", "Value"));
       } else {
         head->setText("");
       }
@@ -60,17 +84,16 @@ namespace VarTypes {
       setHorizontalHeaderItem(i,head);
     }
   }
-  
+
+  void VarTreeModel::retranslateUi() {
+    updateHeader();
+    VarItem::refreshTree(invisibleRootItem());
+  }
+
   QList<VarItem *> VarTreeModel::findItems ( const QString & text, bool case_sensitive ) const {
     QList<VarItem *> result;
-    QList<QStandardItem *> tmp;
-    tmp = QStandardItemModel::findItems(text,Qt::MatchRecursive|(case_sensitive ? (Qt::MatchContains|Qt::MatchCaseSensitive) : Qt::MatchContains),0);
-    QList<QStandardItem *>::const_iterator iter = tmp.constBegin();
-    QList<QStandardItem *>::const_iterator end = tmp.constEnd();
-    while(iter != end) {
-      result.append((VarItem *)(*iter));
-      iter++;
-    }
+    const Qt::CaseSensitivity cs = case_sensitive ? Qt::CaseSensitive : Qt::CaseInsensitive;
+    findItemsRecursive(invisibleRootItem(), text, cs, result);
     return result;
   }
   
