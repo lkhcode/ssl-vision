@@ -331,7 +331,6 @@ void testTranslationCatalogCoverage() {
   // (Note: LUTWidget translates channel labels via the LUTColor context.)
   const Sample samples[] = {
       {"MainWindow", "Language"},
-      {"MainWindow", "SSL-Vision System, released as GPLv3"},
       {"VideoWidget", "Video Display"},
       {"VideoWidget", "Toggle Fullscreen (Ctrl-f)"},
       {"VideoWidget", "Capture: %1 fps | Display: %2 fps | %3 its/s"},
@@ -364,7 +363,6 @@ void testTranslationCatalogCoverage() {
       {"LUTColor", "Blue"},
       {"LUTColor", "<Clear>"},
       {"VarTypes", "Vision System"},
-      {"VarTypes", "RoboCup SSL Multi-Cam"},
       {"VarTypes", "Field Configuration"},
       {"VarTypes", "Capture Settings"},
       {"VarTypes", "Camera Parameters"},
@@ -388,10 +386,26 @@ void testTranslationCatalogCoverage() {
     }
   }
 
-  // Dynamic thread names must remain untranslated in VarTypes
+  // Dynamic thread names and kept-English product names must remain untranslated
   CHECK(QCoreApplication::translate("VarTypes", "Thread 0") == QStringLiteral("Thread 0"));
   CHECK(QCoreApplication::translate("VarTypes", "Distributor Thread") ==
         QStringLiteral("Distributor Thread"));
+  CHECK(QCoreApplication::translate("MainWindow", "SSL-Vision System, released as GPLv3") ==
+        QStringLiteral("SSL-Vision System, released as GPLv3"));
+  CHECK(QCoreApplication::translate("VarTypes", "RoboCup SSL Multi-Cam") ==
+        QStringLiteral("RoboCup SSL Multi-Cam"));
+
+  // Verify user-specified terminology
+  CHECK(QCoreApplication::translate("VarTypes", "HikMvCam") ==
+        QString::fromUtf8("海康威视 (HikMvCam)"));
+  CHECK(QCoreApplication::translate("PluginName", "DetectBalls") ==
+        QString::fromUtf8("球检测"));
+  CHECK(QCoreApplication::translate("VarTypes", "Ball Detection") ==
+        QString::fromUtf8("球检测"));
+  CHECK(QCoreApplication::translate("PluginName", "Mask") ==
+        QString::fromUtf8("遮罩(Mask)"));
+  CHECK(QCoreApplication::translate("VarTypes", "Camera Calibrator") ==
+        QString::fromUtf8("相机标定"));
 
   // Restore English
   CHECK(mgr.setLanguage(Language::English, false));

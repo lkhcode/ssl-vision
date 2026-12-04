@@ -213,7 +213,7 @@ You can load all images again to redo or tune the calibration.</source>
         <source>The calibration result can be found under 
 Camera Calibrator -&gt; Camera Parameters -&gt; Intrinsic Parameters</source>
         <translation>标定结果可在左侧配置树中查看：
-相机标定器 -&gt; 相机参数 -&gt; 内参</translation>
+相机标定 -&gt; 相机参数 -&gt; 内参</translation>
     </message>
     <message>
         <source>Clear Data</source>
@@ -423,7 +423,7 @@ Ctrl-w：切换独立窗口</translation>
     </message>
     <message>
         <source>SSL-Vision System, released as GPLv3</source>
-        <translation>SSL-Vision 视觉系统（基于 GPLv3 协议发布）</translation>
+        <translation>SSL-Vision System, released as GPLv3</translation>
     </message>
     <message>
         <source>[WARNING] You are running vision from a non-standard directory.
@@ -439,16 +439,16 @@ Please launch vision from the root of the repository so it can find its configur
     <message>
         <source>Draw a mask around the field to exclude the area outside of the mask. You can add points to the image with a left click.The points form a polygonal shape that builds up the mask.
 Hold Shift to remove a point. Make sure to enable the visualization of the mask in the config tree.</source>
-        <translation>围绕场地绘制掩膜以排除掩膜外部区域。左键点击图像添加顶点，这些顶点将构成多边形掩膜。
-按住 Shift 点击可移除顶点。请确保在左侧配置树中启用了掩膜可视化。</translation>
+        <translation>围绕场地绘制遮罩以排除遮罩外部区域。左键点击图像添加顶点，这些顶点将构成多边形遮罩。
+按住 Shift 点击可移除顶点。请确保在左侧配置树中启用了遮罩可视化。</translation>
     </message>
     <message>
         <source>Clear mask</source>
-        <translation>清除掩膜</translation>
+        <translation>清除遮罩</translation>
     </message>
     <message>
         <source>Vision Mask</source>
-        <translation>视觉掩膜</translation>
+        <translation>视觉遮罩(Mask)</translation>
     </message>
 </context>
 <context>
@@ -644,7 +644,7 @@ Hold Shift to remove a point. Make sure to enable the visualization of the mask 
     </message>
     <message>
         <source>DetectBalls</source>
-        <translation>球体检测</translation>
+        <translation>球检测</translation>
     </message>
     <message>
         <source>DetectRobots</source>
@@ -664,7 +664,7 @@ Hold Shift to remove a point. Make sure to enable the visualization of the mask 
     </message>
     <message>
         <source>Mask</source>
-        <translation>掩膜</translation>
+        <translation>遮罩(Mask)</translation>
     </message>
     <message>
         <source>Network Output</source>
@@ -810,23 +810,23 @@ Hold Shift to remove a point. Make sure to enable the visualization of the mask 
     </message>
     <message>
         <source>Ball Color</source>
-        <translation>球体颜色</translation>
+        <translation>球颜色</translation>
     </message>
     <message>
         <source>Ball Detection</source>
-        <translation>球体检测</translation>
+        <translation>球检测</translation>
     </message>
     <message>
         <source>Ball Properties</source>
-        <translation>球体属性</translation>
+        <translation>球属性</translation>
     </message>
     <message>
         <source>Ball Radius</source>
-        <translation>球体半径</translation>
+        <translation>球半径</translation>
     </message>
     <message>
         <source>Ball Z-Height</source>
-        <translation>球体 Z 轴高度</translation>
+        <translation>球 Z 轴高度</translation>
     </message>
     <message>
         <source>Ball-In-Field Extra Space (mm)</source>
@@ -918,7 +918,7 @@ Hold Shift to remove a point. Make sure to enable the visualization of the mask 
     </message>
     <message>
         <source>Camera Calibrator</source>
-        <translation>相机标定器</translation>
+        <translation>相机标定</translation>
     </message>
     <message>
         <source>Camera ID</source>
@@ -1390,7 +1390,7 @@ Hold Shift to remove a point. Make sure to enable the visualization of the mask 
     </message>
     <message>
         <source>HikMvCam</source>
-        <translation>海康工业相机 (HikMvCam)</translation>
+        <translation>海康威视 (HikMvCam)</translation>
     </message>
     <message>
         <source>Histogram Filter</source>
@@ -1410,7 +1410,7 @@ Hold Shift to remove a point. Make sure to enable the visualization of the mask 
     </message>
     <message>
         <source>Image Mask</source>
-        <translation>图像掩膜</translation>
+        <translation>图像遮罩(Mask)</translation>
     </message>
     <message>
         <source>Image Offset X</source>
@@ -1522,7 +1522,7 @@ Hold Shift to remove a point. Make sure to enable the visualization of the mask 
     </message>
     <message>
         <source>Mask</source>
-        <translation>掩膜</translation>
+        <translation>遮罩(Mask)</translation>
     </message>
     <message>
         <source>Max Area (sq-pixels)</source>
@@ -1818,7 +1818,7 @@ Hold Shift to remove a point. Make sure to enable the visualization of the mask 
     </message>
     <message>
         <source>RoboCup SSL Multi-Cam</source>
-        <translation>RoboCup SSL 多相机系统</translation>
+        <translation>RoboCup SSL Multi-Cam</translation>
     </message>
     <message>
         <source>Robot Detection</source>
@@ -2022,7 +2022,7 @@ Hold Shift to remove a point. Make sure to enable the visualization of the mask 
     </message>
     <message>
         <source>YUV Calibrator</source>
-        <translation>YUV 颜色标定器</translation>
+        <translation>YUV 颜色标定</translation>
     </message>
     <message>
         <source>Yellow</source>
@@ -2310,7 +2310,7 @@ Hold Shift to remove a point. Make sure to enable the visualization of the mask 
     </message>
     <message>
         <source>image mask hull</source>
-        <translation>图像掩膜凸包</translation>
+        <translation>图像遮罩凸包</translation>
     </message>
     <message>
         <source>image_x</source>

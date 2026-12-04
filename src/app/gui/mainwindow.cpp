@@ -21,6 +21,7 @@
 
 #include "mainwindow.h"
 #include "language_manager.h"
+#include "upright_tab_bar.h"
 #include <QCoreApplication>
 
 MainWindow::MainWindow(bool start_capture, bool enforce_affinity, int num_cameras)
@@ -86,7 +87,7 @@ MainWindow::MainWindow(bool start_capture, bool enforce_affinity, int num_camera
     stack_widgets.push_back(stack_widget);
     QSplitter * stack_vis_splitter = new QSplitter(Qt::Vertical);
     stack_widget->addWidget(stack_vis_splitter);
-    QTabWidget * stack_control_tab = new QTabWidget();
+    QTabWidget * stack_control_tab = new UprightVerticalTabWidget();
     stack_control_tab->setTabPosition(QTabWidget::East);
     stack_widget->addWidget(stack_control_tab);
 
@@ -108,7 +109,7 @@ MainWindow::MainWindow(bool start_capture, bool enforce_affinity, int num_camera
           QWidget * tmp_control = p->getControlWidget();
           if (tmp_control!=0) {
             if (right_tab==0) {
-              right_tab=new QTabWidget();
+              right_tab=new UprightVerticalTabWidget();
               right_tab->setTabPosition(QTabWidget::East);
             }
             int tab_idx = right_tab->addTab(
@@ -236,6 +237,12 @@ void MainWindow::retranslateCustomUi() {
     entry.tabs->setTabText(
         entry.index,
         QCoreApplication::translate("PluginName", entry.plugin_name.c_str()));
+  }
+  for (const auto &entry : plugin_tabs_) {
+    if (entry.tabs && entry.tabs->tabBar()) {
+      entry.tabs->tabBar()->updateGeometry();
+      entry.tabs->tabBar()->update();
+    }
   }
 }
 
