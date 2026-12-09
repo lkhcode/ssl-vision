@@ -64,7 +64,7 @@ endif()
 find_package(Qt5Core REQUIRED)
 find_package(Qt5Widgets REQUIRED)
 find_package(Qt5OpenGL REQUIRED)
-find_package(Qt5LinguistTools REQUIRED)
+find_package(Qt5LinguistTools QUIET)
 # Note: Bluefox SDK is not compatible with some components of OpenCV. Take care when enabling more.
 find_package(OpenCV REQUIRED COMPONENTS core imgproc imgcodecs videoio
 	OPTIONAL_COMPONENTS calib3d calib geometry)
@@ -215,7 +215,6 @@ set (SRCS ${SRCS}
 	src/app/capture_thread.cpp
 	src/app/framedata.cpp
 	src/app/main.cpp
-	src/app/i18n/language_manager.cpp
 
     src/app/gui/maskwidget.cpp
 	src/app/gui/automatedcolorcalibwidget.cpp
@@ -309,7 +308,23 @@ qt5_add_resources(RC_SRCS
 set(VISION_TS_FILES
 	${CMAKE_CURRENT_SOURCE_DIR}/src/app/i18n/vision_zh_CN.ts
 )
-qt5_add_translation(VISION_QM_FILES ${VISION_TS_FILES})
+if(Qt5LinguistTools_FOUND AND TARGET Qt5::lrelease)
+	qt5_add_translation(VISION_QM_FILES ${VISION_TS_FILES})
+else()
+	set(PREBUILT_ZH_CN_QM "${CMAKE_CURRENT_SOURCE_DIR}/src/app/i18n/vision_zh_CN.qm")
+	if(NOT EXISTS "${PREBUILT_ZH_CN_QM}")
+		message(FATAL_ERROR "Qt5LinguistTools not found and precompiled ${PREBUILT_ZH_CN_QM} is missing")
+	endif()
+	message(STATUS "Qt5LinguistTools not found; using precompiled ${PREBUILT_ZH_CN_QM}")
+	set(VISION_QM_FILES "${CMAKE_CURRENT_BINARY_DIR}/vision_zh_CN.qm")
+	add_custom_command(
+		OUTPUT "${VISION_QM_FILES}"
+		COMMAND ${CMAKE_COMMAND} -E copy_if_different "${PREBUILT_ZH_CN_QM}" "${VISION_QM_FILES}"
+		DEPENDS "${PREBUILT_ZH_CN_QM}"
+		COMMENT "Copying precompiled Qt translation catalog (vision_zh_CN.qm)"
+		VERBATIM
+	)
+endif()
 
 set(TRANSLATIONS_QRC "${CMAKE_CURRENT_BINARY_DIR}/translations.qrc")
 file(WRITE "${TRANSLATIONS_QRC}"
@@ -323,6 +338,14 @@ add_custom_command(
 	COMMENT "Embedding compiled Qt translation resources"
 	VERBATIM
 )
+
+add_library(vision_i18n OBJECT
+	src/app/i18n/language_manager.cpp
+	${I18N_MOC_SRCS}
+	${TRANSLATION_RC_CPP}
+)
+set_target_properties(vision_i18n PROPERTIES AUTOMOC OFF)
+target_link_libraries(vision_i18n PRIVATE Qt5::Core)
 
 if(TARGET Qt5::lupdate)
 	add_custom_target(update_translations
@@ -379,7 +402,7 @@ endif()
 set (libs ${libs} sslvision)
 
 ## build the main app
-add_executable(vision ${UI_SRCS} ${MOC_SRCS} ${I18N_MOC_SRCS} ${RC_SRCS} ${TRANSLATION_RC_CPP} ${SRCS})
+add_executable(vision ${UI_SRCS} ${MOC_SRCS} ${RC_SRCS} $<TARGET_OBJECTS:vision_i18n> ${SRCS})
 target_link_libraries(vision ${libs} Qt5::Widgets Qt5::OpenGL)
 
 ## build non graphical client
@@ -397,9 +420,7 @@ target_link_libraries(graphicalClient ${libs} Qt5::Widgets Qt5::OpenGL)
 enable_testing()
 add_executable(test_i18n
   tests/test_i18n.cpp
-  src/app/i18n/language_manager.cpp
-  ${I18N_MOC_SRCS}
-  ${TRANSLATION_RC_CPP}
+  $<TARGET_OBJECTS:vision_i18n>
 )
 target_link_libraries(test_i18n sslvision Qt5::Widgets)
 add_test(NAME test_i18n COMMAND test_i18n)
