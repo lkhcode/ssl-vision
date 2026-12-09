@@ -74,6 +74,12 @@ private:
 
 	VarList *vars;
 	VarInt *v_camera_id;
+	VarString *v_serial;
+	VarInt *v_binning;
+	VarInt *v_width;
+	VarInt *v_height;
+	VarInt *v_offset_x;
+	VarInt *v_offset_y;
 	VarBool *v_auto_balance;
 	VarDouble *v_balance_ratio_red;
 	VarDouble *v_balance_ratio_green;
@@ -89,7 +95,6 @@ private:
 	VarStringEnum *v_color_mode;
 	VarDouble *v_target_fps;
 	VarBool *v_limit_mode;
-	VarStringEnum *v_buffer_mode;
 	// double f_balance_ratio_red;
 	// double f_balance_ratio_green;
 	// double f_balance_ratio_blue;
@@ -103,31 +108,9 @@ private:
 	bool _mallocImageBuf(); // Allocate image buffer
 	bool _freeImageBuf();	// Release image buffer
 	bool _setCamera();
+	bool _setImageGeometry();
 	bool _getColorFilter();
 	bool _convertFormat(PGX_FRAME_BUFFER frame_buf);
-
-	static string toString(GX_DS_STREAM_BUFFER_HANDLING_MODE_ENTRY e) {
-		switch (e) {
-		case GX_DS_STREAM_BUFFER_HANDLING_MODE_OLDEST_FIRST:
-			return "OldestFirst";
-		case GX_DS_STREAM_BUFFER_HANDLING_MODE_OLDEST_FIRST_OVERWRITE:
-			return "OldestOverwrite";
-		case GX_DS_STREAM_BUFFER_HANDLING_MODE_NEWEST_ONLY:
-			return "NewestOnly";
-		default:
-			return "OldestFirst";
-		}
-	}
-	static GX_DS_STREAM_BUFFER_HANDLING_MODE_ENTRY stringToBufferMode(const char *s) {
-		if (strcmp(s, "OldestFirst") == 0) {
-			return GX_DS_STREAM_BUFFER_HANDLING_MODE_OLDEST_FIRST;
-		} else if (strcmp(s, "OldestOverwrite") == 0) {
-			return GX_DS_STREAM_BUFFER_HANDLING_MODE_OLDEST_FIRST_OVERWRITE;
-		} else if (strcmp(s, "NewestOnly") == 0) {
-			return GX_DS_STREAM_BUFFER_HANDLING_MODE_NEWEST_ONLY;
-		}
-		return GX_DS_STREAM_BUFFER_HANDLING_MODE_OLDEST_FIRST;
-	}
 
 // A slight blur helps to reduce noise and improve color recognition.
 #ifdef OPENCV

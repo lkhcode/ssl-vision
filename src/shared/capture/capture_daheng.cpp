@@ -68,13 +68,13 @@ CaptureDaheng::CaptureDaheng(VarList *_settings, unsigned int _camera_id, QObjec
 
 	vars->addChild(v_limit_mode = new VarBool("limit mode", false));
 
-	// v_buffer_mode = new VarStringEnum("buffer mode", toString(GX_DS_STREAM_BUFFER_HANDLING_MODE_OLDEST_FIRST));
-	// v_buffer_mode->addItem(toString(GX_DS_STREAM_BUFFER_HANDLING_MODE_OLDEST_FIRST));
-	// v_buffer_mode->addItem(toString(GX_DS_STREAM_BUFFER_HANDLING_MODE_OLDEST_FIRST_OVERWRITE));
-	// v_buffer_mode->addItem(toString(GX_DS_STREAM_BUFFER_HANDLING_MODE_NEWEST_ONLY));
-	// vars->addChild(v_buffer_mode);
-
 	vars->addChild(v_camera_id = new VarInt("Camera ID", (int)camera_id, 0, 3));
+	vars->addChild(v_serial = new VarString("Serial Number", ""));
+	vars->addChild(v_binning = new VarInt("Average Binning", 0, 0));
+	vars->addChild(v_width = new VarInt("ROI Width", 0, 0));
+	vars->addChild(v_height = new VarInt("ROI Height", 0, 0));
+	vars->addChild(v_offset_x = new VarInt("ROI Offset X", 0, 0));
+	vars->addChild(v_offset_y = new VarInt("ROI Offset Y", 0, 0));
 
 	v_auto_balance = new VarBool("auto balance", false);
 	vars->addChild(v_auto_balance);
@@ -122,20 +122,67 @@ CaptureDaheng::~CaptureDaheng()
 bool CaptureDaheng::_buildCamera()
 {
 	if (!acquireSdk()) return false;
-	unsigned int deviceCount = 0;
-	const GX_STATUS status = GXUpdateDeviceList(&deviceCount, 1000);
-	if (status != GX_STATUS_SUCCESS || camera_id >= deviceCount) {
-		fprintf(stderr, "Daheng camera %u unavailable (devices: %u, status: %d)\n",
-			camera_id, deviceCount, status);
-		releaseSdk();
-		return false;
+
+	std::string serial = v_serial->getString();
+	GX_STATUS status;
+	{
+		std::lock_guard<std::mutex> lock(sdkMutex);
+		unsigned int deviceCount = 0;
+		status = GXUpdateDeviceList(&deviceCount, 1000);
+		if (status == GX_STATUS_SUCCESS) {
+			if (serial.empty()) {
+				status = GXOpenDeviceByIndex(camera_id + 1, &camera);
+			} else {
+				GX_OPEN_PARAM openParams{};
+				openParams.pszContent = serial.data();
+				openParams.openMode = GX_OPEN_SN;
+				openParams.accessMode = GX_ACCESS_EXCLUSIVE;
+				status = GXOpenDevice(&openParams, &camera);
+			}
+		}
 	}
-	if (GXOpenDeviceByIndex(camera_id + 1, &camera) != GX_STATUS_SUCCESS) {
+	if (status != GX_STATUS_SUCCESS) {
+		fprintf(stderr, "Daheng camera %u (serial '%s') could not open: %d\n",
+			camera_id, serial.c_str(), status);
 		camera = nullptr;
 		releaseSdk();
 		return false;
 	}
-	return _setCamera() && _getColorFilter() && _mallocImageBuf();
+	return _setCamera() && _setImageGeometry() && _getColorFilter() && _mallocImageBuf();
+}
+
+bool CaptureDaheng::_setImageGeometry()
+{
+	const auto setInteger = [this](GX_FEATURE_ID feature, int64_t value) {
+		if (GXSetInt(camera, feature, value) == GX_STATUS_SUCCESS) return true;
+		fprintf(stderr, "Daheng camera %u rejected image geometry feature %d = %lld\n",
+			camera_id, static_cast<int>(feature), static_cast<long long>(value));
+		return false;
+	};
+	const int binning = v_binning->getInt();
+	const int width = v_width->getInt();
+	const int height = v_height->getInt();
+	if ((width == 0) != (height == 0)) {
+		fprintf(stderr, "Daheng camera %u needs both ROI width and height\n", camera_id);
+		return false;
+	}
+	if (width == 0 && binning == 0) return true;
+
+	// Clear the previous offsets before changing the sensor dimensions.
+	if (!setInteger(GX_INT_OFFSET_X, 0) || !setInteger(GX_INT_OFFSET_Y, 0)) return false;
+	if (binning > 0) {
+		if (GXSetEnum(camera, GX_ENUM_BINNING_HORIZONTAL_MODE, GX_BINNING_HORIZONTAL_MODE_AVERAGE) != GX_STATUS_SUCCESS ||
+			GXSetEnum(camera, GX_ENUM_BINNING_VERTICAL_MODE, GX_BINNING_VERTICAL_MODE_AVERAGE) != GX_STATUS_SUCCESS) {
+			fprintf(stderr, "Daheng camera %u rejected average binning mode\n", camera_id);
+			return false;
+		}
+		if (!setInteger(GX_INT_BINNING_HORIZONTAL, binning) ||
+			!setInteger(GX_INT_BINNING_VERTICAL, binning)) return false;
+	}
+	if (width == 0) return true;
+	return setInteger(GX_INT_WIDTH, width) && setInteger(GX_INT_HEIGHT, height) &&
+		setInteger(GX_INT_OFFSET_X, v_offset_x->getInt()) &&
+		setInteger(GX_INT_OFFSET_Y, v_offset_y->getInt());
 }
 
 bool CaptureDaheng::_mallocImageBuf(){
