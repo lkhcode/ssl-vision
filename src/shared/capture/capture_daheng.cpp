@@ -270,16 +270,36 @@ bool CaptureDaheng::_setCamera()
 		return false;
 	}
 	//Set GX_ENUM_ACQUISITION_FRAME_RATE_MODE
-	status = GXSetEnum(camera, GX_ENUM_ACQUISITION_FRAME_RATE_MODE, GX_ACQUISITION_FRAME_RATE_MODE_ON);
+	bool bFrameRateMode = false;
+	status = GXIsImplemented(camera, GX_ENUM_ACQUISITION_FRAME_RATE_MODE, &bFrameRateMode);
 	if (status != GX_STATUS_SUCCESS)
 	{
 		return false;
 	}
-	//Set GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE off
-	status = GXSetEnum(camera, GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE, GX_DEVICE_LINK_THROUGHPUT_LIMIT_MODE_OFF);
+	if (bFrameRateMode)
+	{
+		status = GXSetEnum(camera, GX_ENUM_ACQUISITION_FRAME_RATE_MODE, GX_ACQUISITION_FRAME_RATE_MODE_ON);
+		if (status != GX_STATUS_SUCCESS)
+		{
+			fprintf(stderr, "Daheng camera %u failed to enable frame rate mode: %d\n", camera_id, status);
+			return false;
+		}
+	}
+	//Set GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE off when implemented (USB3 cameras; GigE cameras do not implement it)
+	bool bThroughputLimit = false;
+	status = GXIsImplemented(camera, GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE, &bThroughputLimit);
 	if (status != GX_STATUS_SUCCESS)
 	{
 		return false;
+	}
+	if (bThroughputLimit)
+	{
+		status = GXSetEnum(camera, GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE, GX_DEVICE_LINK_THROUGHPUT_LIMIT_MODE_OFF);
+		if (status != GX_STATUS_SUCCESS)
+		{
+			fprintf(stderr, "Daheng camera %u failed to disable throughput limit mode: %d\n", camera_id, status);
+			return false;
+		}
 	}
 
 	bool bStreamTransferSize = false;
@@ -609,11 +629,14 @@ void CaptureDaheng::readAllParameterValues(){
 			printf("Get frame rate value failed.\n");
 		}
 
-		status = GXGetEnum(camera, GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE, &nValue);
-		if (status == GX_STATUS_SUCCESS){
-			v_limit_mode->setBool(nValue == GX_DEVICE_LINK_THROUGHPUT_LIMIT_MODE_ON);
-		}else{
-			printf("Get limit mode value failed.\n");
+		bool bThroughputLimit = false;
+		if (GXIsImplemented(camera, GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE, &bThroughputLimit) == GX_STATUS_SUCCESS && bThroughputLimit) {
+			status = GXGetEnum(camera, GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE, &nValue);
+			if (status == GX_STATUS_SUCCESS){
+				v_limit_mode->setBool(nValue == GX_DEVICE_LINK_THROUGHPUT_LIMIT_MODE_ON);
+			}else{
+				printf("Get limit mode value failed.\n");
+			}
 		}
 
 		// Check exposure mode
@@ -762,7 +785,11 @@ void CaptureDaheng::writeParameterValues(VarList *vars)
 		{
 			printf("Set acq frame rate failed.\n");
 		}
-		status = GXSetEnum(camera, GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE, v_limit_mode->getBool()?GX_DEVICE_LINK_THROUGHPUT_LIMIT_MODE_ON:GX_DEVICE_LINK_THROUGHPUT_LIMIT_MODE_OFF);
+		bool bThroughputLimit = false;
+		if (GXIsImplemented(camera, GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE, &bThroughputLimit) == GX_STATUS_SUCCESS && bThroughputLimit)
+		{
+			status = GXSetEnum(camera, GX_ENUM_DEVICE_LINK_THROUGHPUT_LIMIT_MODE, v_limit_mode->getBool()?GX_DEVICE_LINK_THROUGHPUT_LIMIT_MODE_ON:GX_DEVICE_LINK_THROUGHPUT_LIMIT_MODE_OFF);
+		}
 
 	}
 	catch (...)
